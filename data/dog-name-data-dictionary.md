@@ -1,5 +1,5 @@
 # Dog-name data dictionary
-These are in-memory objects created by dog-names.qmd, baby-names.qmd, dog-baby-matching.qmd and the optional license-consolidation sensitivity appendix; they are not exported CSVs. dogs_prepared contains 96,810 eligible named estimated dogs after early exclusion of missing names and unusable birth years. Baby preparation supplies separate decade and overall name lists. Matching produces dogs_with_baby_name_measures with one row per estimated dog, name recognition, decade lists and weighted average baby birth year. The shared report attaches income without geographic or income exclusions.
+These are in-memory objects created by dog-names.qmd, baby-names.qmd, dog-baby-matching.qmd and the optional license-consolidation sensitivity appendix; they are not exported CSVs. dogs_prepared contains 96,810 eligible named estimated dogs after early exclusion of missing names and unusable birth years. Baby preparation supplies separate decade and overall name lists. Matching produces dogs_with_baby_name_measures with one row per estimated dog, name recognition, decade lists and weighted average baby birth year. The shared report preserves the full income join and creates a separate NYC income-comparison table after reporting exclusions.
 
 The notebook imports ZIP codes as text and infers the other types, using standard missing-value and whitespace handling, numbers source rows, gives fields clear working names, and counts and excludes existing missing values and the agreed missing-name labels without recoding them. It records compound names before formatting. ZIP strings stay as recorded. source_row_id points to the original license in the source CSV. No duplicate original_ columns are carried through the comparison tables.
 ## Dog columns
@@ -16,8 +16,17 @@ The provisional consolidation removes repeated identity/date records, then prior
 ## Tables used in the pipeline
 | R object | One row represents | Purpose |
 | --- | --- | --- |
+| dogs_with_average_name_year | One selected dog with a historical name-year value | Temporary subset for the average-year comparison; unrecognized names cannot supply a year. |
+| area_name_years | One ZCTA with SSA-recognized dogs | Income and status, income band, recognized-dog count and equal-dog mean of historical name years. Capped income remains missing numerically. |
+| income_group_average_years | One income band | Included dog count, equal-dog mean and 25th/75th percentiles of name-level weighted average baby birth years. |
+| income_group_decade_shares | One income band and baby-name decade | Matching dogs divided by all selected dogs in the band; a dog can match multiple decades. |
+| income_group_recognition_shares | One income band | SSA-recognized dogs divided by all selected dogs in the band. |
+| income_peak_decade_shares | One income band and baby-name decade | Dogs matching the peak birth-count decade divided by recognized dogs in the band; all tied decades count. |
+| income_highest_rank_decade_shares | One income band and baby-name decade | Dogs matching the highest-ranked decade divided by recognized dogs in the band; all tied decades count. |
+| income_decade_tie_summary | One income band and historical measure | Recognized dogs, dogs with more than one matching decade, and their share. |
+| dogs_for_income_comparison | One selected estimated dog | NYC-selected dogs with ordinary or capped income estimates; 96,329 rows. |
 | dogs_with_income | One estimated dog | All dog–baby fields plus the proposed ZIP lookup fields; every dog is retained. |
-| zip_income | One postal ZIP | Mapped ZCTA, borough, in_nyc, income, income_margin_of_error, income_status, income_cv and income_reliability. |
+| zip_income | One postal ZIP | Mapped ZCTA, borough, in_nyc, income, income_margin_of_error, income_status, income_group, income_cv and income_reliability. |
 | dog_income_coverage | One geographic-coverage and income-status combination | Count of estimated dogs; reporting only, not exclusions. |
 | dogs_prepared | One estimated dog | Cleaned fields before baby-name matching. |
 | dogs_with_baby_name_measures | One estimated dog | Original dog fields plus name_appears_in_ssa, top100_decades, peak_birth_count_decades, best_rank_decades and average_baby_birth_year. Decade columns contain numeric lists; unmatched lists are NULL and unmatched average years are NA. |

@@ -143,12 +143,30 @@ income_with_precision |>
   area_income
 ```
 
+## Assign fixed income bands
+Use four descriptive bands of area median household income: under $50,000, $50,000–under $100,000, $100,000–under $150,000, and $150,000 or more. These are not official social-class categories. A boundary value enters the higher band: $50,000 enters the second band, for example.
+
+Classify capped estimates first: “$250,000 or more” belongs in the highest band even though its exact numeric income is missing. Leave unavailable estimates without a group. This classification depends only on the income reference, not on the number of dogs or areas in the comparison.
+```{r}
+#| label: assign-area-income-bands
+area_income |>
+  mutate(income_group = case_when(
+    income_status == "$250,000 or more" ~ "$150,000 or more",
+    income < 50000 ~ "Under $50,000",
+    income < 100000 ~ "$50,000–under $100,000",
+    income < 150000 ~ "$100,000–under $150,000",
+    income >= 150000 ~ "$150,000 or more",
+    .default = NA_character_
+  )) ->
+  area_income_grouped
+```
+
 ## Prepare one ZIP-to-income lookup
 For each postal ZIP, the left join attaches the income row with its assigned ZCTA. Keep all ZIPs, including any without a matching income row. Several ZIPs may share one ZCTA and its income estimate. An unmatched Census row would leave `income_status` missing; that differs from a matched row explicitly marked “no estimate.”
 ```{r}
 #| label: prepare-zip-income
 zip_areas |>
-  left_join(area_income, by = "zcta") |>
+  left_join(area_income_grouped, by = "zcta") |>
   select(
     zipcode,
     zcta,
@@ -157,6 +175,7 @@ zip_areas |>
     income,
     income_margin_of_error,
     income_status,
+    income_group,
     income_cv,
     income_reliability
   ) ->

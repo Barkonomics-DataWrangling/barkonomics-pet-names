@@ -13,7 +13,7 @@ The baby-name notebook reads the 140 annual files for 1880–2019 directly. All 
 
 The character vector `missing_name_labels` in the [missing-name cleanup step](../dog-names.qmd#count-missing-names-by-zip) contains the six agreed labels: `UNKNOWN`, `NAME NOT PROVIDED`, `NONE`, `NA`, `.`, and `NONAME`. Import uses the standard missing-value and whitespace handling: "NA" and empty fields become missing values, and surrounding spaces are trimmed. The cleanup counts existing missing values and remaining text labels together, then excludes both without recoding. Report one combined missing-name count overall and by recorded ZIP, then exclude those licenses before formatting names or adding report fields. The source CSV retains the original labels.
 
-Keep ZIP strings as recorded. The shared report joins recorded ZIPs to the proposed income lookup without padding or exclusions.
+Keep ZIP strings as recorded. The shared report joins recorded ZIPs without padding, reports coverage, then selects NYC dogs with ordinary or capped income estimates into a separate comparison table. The full join retains every dog.
 
 Count and exclude named licenses whose approximate age at issuance (issue year minus recorded birth year) falls outside 0–25 before formatting or grouping. The maximum is a judgment call, not a biological limit. This removes 59 licenses and leaves 96,810 estimated dogs representing 100,105 named licenses. The in-memory excluded_birth_year_licenses table preserves the 59 excluded rows and their age calculations. Each retained dog has a source_row_id pointing to the corresponding row in the unchanged input CSV.
 
