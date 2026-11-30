@@ -1,13 +1,13 @@
 Which names were popular in each generation? We use published U.S. birth counts for the 14 complete decades from 1880–2019.
 
-## Packages and helpers
+#### Packages and helpers
 ```{r}
 #| label: baby-preparation-setup
 library(tidyverse)
 source("helpers.R")
 ```
 
-## Build the list of annual files
+#### Build the list of annual files
 The saved files follow one naming pattern: `yob1880.txt`, `yob1881.txt`, and so on. Create the years first, then use `str_glue()` to insert each year into the filename template. For the preview, tribble() places the two sequences into list-cells. Unnest both columns together to pair each year with its path, then show the first six rows.
 ```{r}
 #| label: list-baby-name-files
@@ -22,21 +22,22 @@ tribble(
   preview()
 ```
 
-## Read and stack the annual files
-Each file contains comma-separated name, sex and birth-count fields despite its `.txt` extension. Here `read_csv()` reads every path in the list and stacks the rows into one table. `col_names` supplies the three headings absent from the files. `id = "source_file"` adds the originating path to each row, allowing us to recover its year next. Names and sex are inferred as text; birth counts are numbers.
+#### Read and stack the annual files
+Each file contains comma-separated name, sex and birth-count fields despite its `.txt` extension. Here `read_csv()` reads every path in the list and stacks the rows into one table. `col_names` supplies the three headings absent from the files. `id = "source_file"` adds the originating path to each row, allowing us to recover its year next. Names and sex are inferred as text; birth counts are numbers. The preview shows these types beneath the column names, so `show_col_types = FALSE` suppresses the duplicate console message about the import.
 ```{r}
 #| label: read-baby-names
 ssa_raw <- read_csv(
   ssa_file_paths,
   col_names = c("name", "sex", "births"),
-  id = "source_file"
+  id = "source_file",
+  show_col_types = FALSE
 )
 
 ssa_raw |>
   preview()
 ```
 
-## Read the year from the filename
+#### Read the year from the filename
 `str_extract()` finds the four-digit year in each source path. The pattern `[0-9]{4}` means four consecutive digits; in our paths, such as `data/raw/ssa/yob1924.txt`, those digits are the year. `as.integer()` turns the extracted text into a number.
 ```{r}
 #| label: prepare-baby-name-years
@@ -50,7 +51,7 @@ ssa_with_years |>
   preview()
 ```
 
-## Assign each year to a decade
+#### Assign each year to a decade
 Integer division (`%/%`) keeps the whole-number part: 1924 divided by 10 gives 192. Multiplying by 10 gives the decade label 1920. Every year from 1920 through 1929 receives that label. Keep the prepared year and remove the source path from this working table.
 ```{r}
 #| label: prepare-baby-name-decades
@@ -65,7 +66,7 @@ ssa_with_decades |>
   filter(year %in% c(1880, 1889, 1890, 2019))
 ```
 
-## Give names the same matching format as the dogs
+#### Give names the same matching format as the dogs
 Uppercase the names, then remove spaces and hyphens using the same two steps as dog preparation. Keep each full name rather than splitting it into words.
 ```{r}
 #| label: format-baby-names
@@ -83,7 +84,7 @@ ssa_with_decades |>
   mutate(name = str_remove_all(name, "[\\s-]"))
 ```
 
-## Total births by name and decade
+#### Total births by name and decade
 Add the published birth counts across all years and both sex categories. These counts cover the births represented in the SSA files, with the suppression and historical coverage limits described below.
 ```{r}
 #| label: count-baby-names
@@ -97,7 +98,7 @@ ssa_decade_counts |>
   preview()
 ```
 
-## Rank names within each decade
+#### Rank names within each decade
 Within each decade, put the largest birth counts first, breaking ties alphabetically. `.by_group = TRUE` keeps each decade together while sorting. `row_number()` numbers the sorted names starting at 1 for each decade. Keep the full ranked table for inspection; the next step selects ranks 1 through 100. The final display shows the first five names per decade.
 ```{r}
 #| label: rank-baby-names
@@ -112,7 +113,7 @@ baby_names_rank_by_decade_prepared |>
   filter(rank <= 5)
 ```
 
-## Keep the top 100 names for each decade
+#### Keep the top 100 names for each decade
 Keep rows with a rank of 100 or less, then keep just the decade and name. This gives 100 names for each of the 14 decades: 1,400 rows in all. A name can appear in more than one decade's list.
 ```{r}
 #| label: select-top-100-names
@@ -129,7 +130,7 @@ baby_names_top100_by_decade_prepared |>
   ungroup()
 ```
 
-### See which decades enter the top 100
+##### See which decades enter the top 100
 Use ALICE and OLIVER as consistent examples in all four charts. The gray line shows each name's recorded births; blue circles mark decades selected by the top-100 rule. A decade can qualify even when it is far from that name's own peak. Each panel has its own birth-count scale so both histories are readable; compare timing rather than line heights between names.
 ```{r}
 #| label: visualize-top100-name-decades
@@ -158,7 +159,7 @@ example_name_decades |>
 top100_decades_plot
 ```
 
-## Find each name's peak birth-count decade
+#### Find each name's peak birth-count decade
 For each name, keep the decade with the largest published birth count. `with_ties = TRUE` retains every decade sharing that maximum. These references cover all recorded names, not only top-100 names.
 ```{r}
 #| label: baby-name-peak-count-decade
@@ -177,7 +178,7 @@ baby_names_peak_birth_count_decade |>
   preview()
 ```
 
-### See the peak birth-count decades
+##### See the peak birth-count decades
 Keep the same birth-count curves, but now highlight the selected maximum rather than top-100 membership. Orange diamonds show every tied peak if there is more than one.
 ```{r}
 #| label: visualize-peak-count-name-decades
@@ -202,7 +203,7 @@ example_name_decades |>
 peak_count_decades_plot
 ```
 
-## Find each name's highest-ranked decade
+#### Find each name's highest-ranked decade
 A smaller rank means a higher position. Keep the smallest rank each name achieved, retaining all decades with that same rank. This uses the existing ranking, which breaks equal birth counts alphabetically within a decade. Peak count and highest rank can differ: the decade with the most births bearing a name need not be the decade when it ranked highest against other names.
 ```{r}
 #| label: baby-name-best-rank-decade
@@ -217,7 +218,7 @@ baby_names_best_rank_decade |>
   preview()
 ```
 
-### See the highest-ranked decades
+##### See the highest-ranked decades
 This chart changes the vertical axis to rank: smaller numbers indicate a higher rank and appear higher on the chart. Green squares mark the name's highest position against other names, retaining ties. The dashed line marks rank 100. The highest rank does not necessarily occur at the name's largest birth count.
 ```{r}
 #| label: visualize-best-rank-name-decades
@@ -242,7 +243,7 @@ example_name_decades |>
 best_rank_decades_plot
 ```
 
-### Put name counts in context
+##### Put name counts in context
 The overall number of births represented in the files changes over time. A larger name count can reflect a larger birth cohort as well as a change in naming preferences. The chart below shows each name’s percentage of recorded births. The average-year illustrations below overlay total births and name counts, using separately labeled vertical axes. These totals cover published SSA records, not the population alive that year or a complete count of all births; historical coverage and suppressed small counts affect the denominator.
 
 First total the published birth counts across every name and both sex categories for each year.
@@ -307,7 +308,7 @@ example_name_birth_shares_plot
 
 A share measures the fraction of recorded births receiving the name. A rank measures its position against other names. Those are different comparisons, and the year of highest share need not match the year of highest count or the highest-ranked decade. The early years also have less complete SSA coverage, so interpret their shares in that context.
 
-## Weight each birth year by its recorded birth count
+#### Weight each birth year by its recorded birth count
 Multiply each year by the number of births recorded for that name and sex. For example, 10 births in 1950 contribute 19,500 to the total. A year with more births contributes more to the eventual average.
 ```{r}
 #| label: weight-baby-name-years
@@ -320,7 +321,7 @@ baby_names_weighted_years |>
   preview()
 ```
 
-## Total the weighted years for each name
+#### Total the weighted years for each name
 Add the weighted years and birth counts across all selected years and both sex categories.
 ```{r}
 #| label: total-weighted-baby-name-years
@@ -337,7 +338,7 @@ baby_names_year_totals |>
   preview()
 ```
 
-## Calculate each name's weighted average birth year
+#### Calculate each name's weighted average birth year
 Divide the weighted-year total by the birth count. The result is the average birth year among the published records bearing that name in 1880–2019. It is not the average age of people alive today or necessarily a popularity peak: two separated periods of popularity can place the average between them. Keep fractional years rather than rounding the reference values.
 ```{r}
 #| label: average-baby-name-birth-year
@@ -350,7 +351,7 @@ baby_names_average_birth_year |>
   preview()
 ```
 
-### See the weighted average for ALICE and OLIVER
+##### See the weighted average for ALICE and OLIVER
 The gray area shows the name’s annual birth count on the left axis. The blue line shows all recorded SSA births on the blue right axis, repeated in both name panels. Both counts combine the sex categories. For display only, total births are divided by 300; the right axis multiplies those positions back by 300. This same conversion and fixed limits apply throughout the comparison. Line crossings do not mean equal counts. The share chart above shows the actual name-to-total proportion. The purple dashed line marks the weighted average year, with its value rounded only for the display. It summarizes the whole selected history rather than choosing a peak; it can sit in a quieter period between waves of popularity. The horizontal axis here is an individual year, not a decade label.
 ```{r}
 #| label: visualize-average-name-year
@@ -398,7 +399,7 @@ example_name_years |>
 average_birth_year_plot
 ```
 
-### Compare unweighted and weighted averages for ALICE and OLIVER
+##### Compare unweighted and weighted averages for ALICE and OLIVER
 For this explanatory comparison only, give each distinct recorded year equal weight. Annual counts have already been combined across sex, so a year is counted once. This ignores how many babies received the name that year. The weighted panel uses those counts. Read across each name: both panels show the same annual birth-count curve with matching axes, but the average markers differ. Years with more births contribute more to the weighted average; every recorded year contributes equally to the unweighted average. If a name appears in all 140 years, its unweighted mean is simply the midpoint of 1880–2019, regardless of its popularity pattern. This unweighted measure is not added to the dog table.
 ```{r}
 #| label: build-unweighted-name-year-comparison
@@ -449,7 +450,7 @@ average_birth_year_plot +
   facet_wrap(~name, ncol = 1)
 ```
 
-### Compare the four measures together
+##### Compare the four measures together
 These are the same four charts shown beside the calculations, reused without recalculating the references. Read them as four different questions: when was the name in the top 100; when did it have the most births; when did it rank highest; and where is the weighted center of its recorded birth years? The first two use decade birth counts, the third uses rank, and the fourth uses annual birth counts. The heights are not interchangeable across these measures. These examples explain the measures; they are not evidence of an income relationship.
 ```{r}
 #| label: compare-name-measure-plots
@@ -463,7 +464,7 @@ best_rank_decades_plot
 average_birth_year_plot
 ```
 
-## Make a list of all recorded SSA names
+#### Make a list of all recorded SSA names
 Use the formatted annual records so this table includes names outside the top 100. `distinct(name)` keeps one column, with each name appearing once. This is the reference for names appearing anywhere in the selected 1880–2019 SSA records.
 ```{r}
 #| label: list-all-ssa-names

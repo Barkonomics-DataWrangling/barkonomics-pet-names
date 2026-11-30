@@ -8,3 +8,13 @@ missing_means_false <- function(matches) {
   matches |>
     replace_na(FALSE)
 }
+
+# Format display copies only; leave data preparation and row selection in the notebook.
+show_table <- function(records) {
+  for (column_name in names(records)) {
+    if (inherits(records[[column_name]], "POSIXt")) {
+      records[[column_name]] <- as.Date(records[[column_name]])
+    }
+  }
+  records
+}
