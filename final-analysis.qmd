@@ -2,19 +2,27 @@
 title: "Barkonomics: Dog Names and Neighborhood Income"
 subtitle: "Working project draft"
 author:
-  - Aslan French
   - Shweta Mayur Goradia
+  - Aslan French
 format:
   html:
     embed-resources: true
     toc: true
+    toc-depth: 6
+    toc-location: left
     df-print: paged
+    css: report.css
 execute:
   echo: true
   message: false
 ---
 
+# Course setup
+{{< include course-setup.qmd >}}
+
 # Project description
+The discussion of baby names in *Freakonomics* prompted us to ask whether dog names also differ across neighborhoods with different incomes.
+
 Do dogs in different-income New York City neighborhoods have different names? We also want to compare those names with names given to babies in different decades. The wrangling involves preparing license records, combining annual baby-name files and relating postal ZIP codes to Census income areas. Area income describes a neighborhood, not an individual dog owner's income.
 
 This draft runs dog–baby preparation and the proposed ZIP-to-income preparation in R, then attaches income, reports coverage and selects NYC dogs with ordinary or capped income estimates. The income preparation is a review proposal derived from Shweta’s contribution; its inclusion here does not imply shared acceptance. The comparisons cover historical top-100 name matches, overall SSA recognition, average baby-name years, peak-count and highest-ranked decades, and an equal-dog-weighted income trend. The R analysis is ready for collaborator review; Python pandas, DuckDB SQL and Excel Power Query implementations remain unfinished.
@@ -22,27 +30,52 @@ This draft runs dog–baby preparation and the proposed ZIP-to-income preparatio
 <!-- Report structure adapted from https://howisonlab.github.io/datawrangling/current/project_examples/final_project_template.html. -->
 
 # Data sources
-| Dataset | Organization | Format | What one source row represents |
-| --- | --- | --- | --- |
-| [NYC dog licenses, 2024 extract](https://data.cityofnewyork.us/Health/NYC-Dog-Licensing-Dataset/nu7n-tubp) | NYC Department of Health and Mental Hygiene | CSV | One license record, which may be a renewal or another registration for a dog. |
-| [National baby names, 1880–2019](https://www.ssa.gov/oact/babynames/limits.html) | Social Security Administration | Annual comma-separated text files | One name, sex and birth year, with its published birth count. |
-| [ZIP-to-ZCTA crosswalk](https://data.hrsa.gov/DataDownload/GeoCareNavigator/ZIPCodetoZCTACrosswalk2024UDS.xlsx) | Health Resources and Services Administration | Excel workbook | One postal ZIP and its assigned Census area. |
-| [ACS 2024 five-year household income](https://api.census.gov/data/2024/acs/acs5/groups/B19013.html) | U.S. Census Bureau | JSON | One Census area, with a median household income estimate and margin of error. |
+## NYC dog-license CSV
+**Source:** NYC Department of Health and Mental Hygiene — [NYC dog licenses, 2024 extract](https://data.cityofnewyork.us/Health/NYC-Dog-Licensing-Dataset/nu7n-tubp).
 
-TODO: Add readable screenshots of the input headers and a few rows, with the reading issues they illustrate. All four source snapshots are saved in this branch. The income sources and preparation retain their contribution provenance in the [shared-analysis work record](docs/active-spikes/shared-final-analysis.md).
+**Format:** CSV. Each row is one license record, which may be a renewal or another registration for a dog.
+
+![Original CSV header and first three records, with long source lines wrapped for display.](images/source-dog-licenses.png){fig-alt="Source CSV excerpt showing animalname, animalgender, animalbirth, breedname, zipcode and license-date fields."}
+The CSV has a header row. ZIP is an identifier and is read as text; license dates and years are inferred. A row represents a license, so repeated identifying details do not by themselves establish distinct dogs.
+
+## SSA annual text files
+**Source:** Social Security Administration — [national baby names, 1880–2019](https://www.ssa.gov/oact/babynames/limits.html).
+
+**Format:** Annual CSV files (`.txt`). Each row is one name, sex and birth year, with its published birth count.
+
+![First five unchanged lines of yob2019.txt; this file has no header row.](images/source-baby-names.png){fig-alt="Five comma-separated source records beginning with Olivia,F,18577, without column headings."}
+Each file supplies name, sex and birth count without headings. We supply those column names when reading. The year is carried by the filename, so it must be retained while the annual files are stacked.
+
+## HRSA ZIP-to-ZCTA workbook
+**Source:** Health Resources and Services Administration — [ZIP-to-ZCTA crosswalk](https://data.hrsa.gov/DataDownload/GeoCareNavigator/ZIPCodetoZCTACrosswalk2024UDS.xlsx).
+
+**Format:** Excel workbook. Each row is one postal ZIP and its assigned Census area.
+
+![The ZiptoZCTA worksheet's original column headings and first four data rows.](images/source-zip-crosswalk.png){fig-alt="Workbook excerpt with ZIP_CODE, PO_NAME, STATE, ZIP_TYPE, ZCTA and ZIP_JOIN_TYPE fields."}
+The workbook maps postal ZIP identifiers to Census areas. These identifiers are read as text to preserve leading zeros. ZIP and ZCTA are different geographic systems; the supplied crosswalk provides the correspondence used for the income lookup.
+
+## Census income JSON
+**Source:** U.S. Census Bureau — [ACS 2024 five-year household income](https://api.census.gov/data/2024/acs/acs5/groups/B19013.html).
+
+**Format:** JSON. Each data row is one Census area, with a median household income estimate and margin of error.
+
+![Original JSON header array and first three data arrays.](images/source-income-json.png){fig-alt="Census JSON excerpt with NAME, B19013_001E, B19013_001M and zip code tabulation area in its first array."}
+The first array supplies column names rather than an observation. Estimates and margins of error arrive as text; preparation converts the amounts and interprets special values while preserving area identifiers as text.
 
 # Workflow
 The R preparation sections below execute once, in order, using in-memory tables. Each section shows the code and its output. Python pandas, DuckDB SQL and Excel Power Query implementations remain to be written. As those are added, organize equivalent operations into step-level tabs following the [course template](https://howisonlab.github.io/datawrangling/current/project_examples/final_project_template.html).
 
-TODO: Incorporate the template's supplied course-setup chunks when assembling the four-framework report. The current preparation notebooks load the R packages they use.
+<!-- Equivalent framework tabs belong at each transformation step when their implementations are available. Remaining work is tracked in docs/active-spikes/shared-final-analysis.todo.md. -->
 
 ## Prepare and match dog and baby names
 {{< include dog-baby-matching.qmd >}}
 
-## Prepare geography and income
+## Connect dogs to neighborhood income
 {{< include income-areas.qmd >}}
 
-## Attach income to the prepared dogs
+### Join income and define the comparison population
+
+#### Attach income to the prepared dogs
 Each dog has a recorded ZIP. The income preparation supplies one lookup row per ZIP, including its Census area, income estimate and status. A left join keeps every dog and adds the matching lookup fields. The dog’s name and baby-name measures do not participate in this join and remain unchanged.
 
 The lookup uses `zipcode` as its key. Several ZIPs can share a ZCTA and its income, but each ZIP occurs once. No ZIP padding, geographic exclusions or income filtering happen here.
@@ -57,7 +90,7 @@ dogs_with_income |>
   preview()
 ```
 
-## Describe which dogs have a geographic match
+#### Describe which dogs have a geographic match
 For this report, distinguish an unmatched ZIP from a ZIP outside the NYC selection rule. The lookup’s `in_nyc` value is TRUE or FALSE for every ZIP it contains. A missing value after this join therefore indicates that the dog’s ZIP was absent from the lookup.
 ```{r}
 #| label: describe-dog-geographic-coverage
@@ -70,7 +103,7 @@ dogs_with_income |>
   dogs_for_coverage_report
 ```
 
-## Count geographic matches and income availability
+#### Count geographic matches and income availability
 Count dogs, not ZIPs or Census areas. Keep capped estimates separate from unavailable estimates: both have missing numeric income, but their status records different information. A missing `income_status` means no Census status was attached; it is different from a matched Census row explicitly marked “no estimate.” All categories remain in `dogs_with_income`.
 ```{r}
 #| label: summarize-dog-income-coverage
@@ -83,7 +116,7 @@ dogs_for_coverage_report |>
 dog_income_coverage
 ```
 
-## Inspect examples from each coverage category
+#### Inspect examples from each coverage category
 Show two source licenses per category so the summary can be connected back to actual records. This display does not remove rows from the prepared table. ZIPs remain as recorded on the earliest observed license selected for each estimated dog.
 ```{r}
 #| label: inspect-dog-income-coverage
@@ -95,7 +128,7 @@ dogs_for_coverage_report |>
   select(source_row_id, name, zipcode, zcta, geographic_coverage, income, income_status)
 ```
 
-## Preview inclusion and exclusion counts
+#### Preview inclusion and exclusion counts
 For the income-band comparison, retain dogs selected by the NYC rule with ordinary or capped estimates. Exclude dogs outside that rule, ZIPs absent from the saved lookup, and selected NYC dogs without an income estimate. Capped income stays missing numerically, with its “$250,000 or more” status preserved; it must not be treated as an exact amount.
 
 This preview summarizes the coverage table without filtering the dog table. Percentages use all prepared dogs as the denominator. They show the size of each exclusion, not how much the resulting comparison would change: even a small excluded group could have different naming patterns.
@@ -120,7 +153,7 @@ income_comparison_selection |>
 
 The temporary inspection of unmatched ZIPs found that restoring leading zeros recovered no additional ZIPs selected by the NYC rule. Other values remained unmatched in the saved crosswalk; this does not establish that every such ZIP is invalid. No bespoke ZIP corrections are applied.
 
-## Keep the NYC income-comparison population
+#### Keep the NYC income-comparison population
 Apply the exclusions after the coverage preview so every excluded category remains visible. First keep dogs selected by the NYC rule. Then retain ordinary and capped estimates using their status, rather than dropping all missing numeric incomes. This preserves capped-income dogs and their highest-band assignment from income preparation. The full joined table remains available separately.
 ```{r}
 #| label: select-nyc-dogs-for-comparison
@@ -140,7 +173,7 @@ dogs_for_income_comparison |>
   preview()
 ```
 
-## Preview the income groups
+#### Preview the income groups
 Count dogs and distinct Census areas in each band. Several postal ZIPs can share one area, so count ZCTAs rather than ZIPs for the area total. These are population counts, not a comparison of name patterns.
 ```{r}
 #| label: preview-income-group-populations
@@ -153,7 +186,11 @@ dogs_for_income_comparison |>
   ungroup()
 ```
 
-## Count every dog in each income band
+## Compare naming patterns
+
+### Top-100 decades and overall recognition
+
+#### Count every dog in each income band
 These totals supply the denominators for both comparisons. Count before expanding the decade lists: each estimated dog contributes once, including dogs without an SSA name match.
 ```{r}
 #| label: count-income-band-dogs
@@ -164,7 +201,7 @@ dogs_for_income_comparison |>
 income_group_dog_counts
 ```
 
-## Count matches to each decade's top 100
+#### Count matches to each decade's top 100
 For this calculation, keep the dog identifier, income band and top-100 decade list. `unnest()` makes one row per dog and matching decade. A dog can contribute to several decades, but only once within each decade. Empty lists produce no match rows; those dogs still belong to the denominator counted above.
 ```{r}
 #| label: expand-dog-top100-decades
@@ -185,7 +222,7 @@ dog_decade_matches |>
   income_group_decade_counts
 ```
 
-## Calculate each decade's share of dogs
+#### Calculate each decade's share of dogs
 Attach the total for the matching income band. This left join supplies one denominator per band without changing the decade counts. Divide matching dogs by all dogs in that band. The percentages across decades need not sum to 100%, because names can qualify in more than one decade.
 ```{r}
 #| label: calculate-income-decade-shares
@@ -198,7 +235,7 @@ income_group_decade_shares |>
   preview()
 ```
 
-## Set consistent income-band labels and colors
+#### Set consistent income-band labels and colors
 Use the same order and colors in both charts. A factor records the intended low-to-high order rather than sorting the text labels alphabetically. The legend includes each band's dog count; those counts apply to both charts.
 ```{r}
 #| label: prepare-income-chart-labels
@@ -224,7 +261,7 @@ income_group_dog_counts |>
   income_group_chart_labels
 ```
 
-## Compare historical name lists across income bands
+#### Compare historical name lists across income bands
 The horizontal axis describes the history of baby names, not changes in dog naming over time. All dogs come from the single 2024 extract. Points show the share of dogs whose names belong to each decade's top-100 list; lines connect decades to make the profiles easier to compare. A higher line can reflect more SSA-recognized names overall, so read this alongside the recognition chart below.
 ```{r}
 #| label: plot-income-decade-shares
@@ -257,7 +294,7 @@ income_group_decade_shares |>
 income_decade_plot
 ```
 
-## Count overall SSA name recognition separately
+#### Count overall SSA name recognition separately
 Count TRUE recognition answers with `sum()`, then divide by all dogs in the band. Recognition means a name appears anywhere in the selected published SSA records, not necessarily in a top-100 list. Absence from those records does not establish that nobody has received the name.
 ```{r}
 #| label: summarize-income-name-recognition
@@ -277,7 +314,7 @@ income_group_recognition_counts |>
 income_group_recognition_shares
 ```
 
-## Compare overall recognition across income bands
+#### Compare overall recognition across income bands
 The bar chart uses the same all-dog denominator and income colors as the decade chart. Its zero-to-100% scale shows the size of the recognition differences without truncating the baseline. This is a separate question from which historical decades a name matches.
 ```{r}
 #| label: plot-income-name-recognition
@@ -307,7 +344,9 @@ income_recognition_chart_values |>
 income_recognition_plot
 ```
 
-## Select dogs with a baby-name average year
+### Average name year
+
+#### Select dogs with a baby-name average year
 The baby-name preparation already calculated each name's average year, weighting years by the published number of births. Here we compare those name-level values across dogs. Each dog counts once: two dogs named ALICE contribute two copies of ALICE's value. We do not weight again by baby births.
 
 Names absent from the SSA reference have no average year. `drop_na()` leaves them out of this particular calculation without changing the full income-comparison table. Unlike the preceding all-dog shares, this comparison describes only dogs with a recorded name-year value.
@@ -322,7 +361,7 @@ dogs_with_average_name_year |>
   preview()
 ```
 
-## Summarize the name years within each income band
+#### Summarize the name years within each income band
 `mean()` averages the name-year values across dogs. `quantile()` gives positions in their distribution: 0.25 is the 25th percentile and 0.75 is the 75th percentile. The interval between them describes the middle 50% of dog-level values, using R's default interpolation. It is not a confidence interval or uncertainty about the mean.
 ```{r}
 #| label: summarize-average-name-year-by-income
@@ -340,7 +379,7 @@ dogs_with_average_name_year |>
 income_group_average_years
 ```
 
-## Show how much of each band this comparison covers
+#### Show how much of each band this comparison covers
 The recognition summary has one row per income band. Join its total and recognition share so the plot can show how many dogs supply a name year and what fraction of the band's dogs that represents. In these prepared data, every recognized name has a name-year value.
 ```{r}
 #| label: prepare-average-name-year-coverage
@@ -353,7 +392,7 @@ income_group_average_years |>
   income_group_average_year_coverage
 ```
 
-## Compare average name years and their spread
+#### Compare average name years and their spread
 Dots show the average across dogs; horizontal lines show the middle 50% of their name-year values. Earlier values indicate a stronger association with earlier recorded baby births. Neither the dot nor the line gives the dog's naming date, an owner's age, or necessarily the name's peak year. The same name can have several periods of popularity.
 ```{r}
 #| label: prepare-average-name-year-labels
@@ -399,7 +438,7 @@ income_average_year_chart_values |>
 income_average_year_plot
 ```
 
-## Compare peak-count and highest-ranked decades
+### Compare peak-count and highest-ranked decades
 These two measures ask different questions. Peak birth count identifies the decade with the most published births bearing a name. Highest rank identifies the decade when that name ranked closest to first among names. A larger birth count does not necessarily mean a higher rank.
 
 For both comparisons, the denominator is all SSA-recognized dogs in the income band. Each dog contributes once to each of its tied decades. We retain ties rather than choose a decade arbitrarily, so the percentages across decades can add to more than 100%. These denominators differ from the earlier top-100 chart, which includes all dogs.
@@ -415,7 +454,7 @@ recognized_dogs_for_decades |>
   recognized_dog_counts
 ```
 
-### Count dogs by peak birth-count decade
+#### Count dogs by peak birth-count decade
 Unnesting makes one row per dog and matching decade. The count records how many dogs in each band have that peak decade. `complete()` adds zero counts for decades with no matches, so the chart shows zero rather than skipping those decades. The join attaches the band's recognized-dog count so we can calculate its share.
 ```{r}
 #| label: count-peak-birth-count-decades-by-income
@@ -437,7 +476,7 @@ income_peak_decade_shares |>
   preview()
 ```
 
-### Count dogs by highest-ranked decade
+#### Count dogs by highest-ranked decade
 Repeat the same calculation using the highest-ranked decades. The existing `best_rank_decades` column contains these matches, including ties across decades.
 ```{r}
 #| label: count-highest-ranked-decades-by-income
@@ -459,7 +498,7 @@ income_highest_rank_decade_shares |>
   preview()
 ```
 
-### Show how many dogs have tied decades
+#### Show how many dogs have tied decades
 Count the matching decades for each dog, then count dogs with more than one match in each band. A dog with three tied decades counts as one dog with a tie.
 ```{r}
 #| label: summarize-tied-peak-decades
@@ -487,7 +526,7 @@ bind_rows(peak_decade_ties, highest_rank_decade_ties) |>
 income_decade_tie_summary
 ```
 
-### Compare the two historical measures side by side
+#### Compare the two historical measures side by side
 Label each summary and stack the rows for plotting. `facet_wrap()` gives each measure its own panel with the same vertical scale. Colors identify the same income bands in both panels; legend counts refer to recognized dogs.
 ```{r}
 #| label: prepare-peak-decade-comparison-plot
@@ -537,7 +576,7 @@ income_peak_comparison_values |>
 income_peak_comparison_plot
 ```
 
-## Which names contribute to the 1920s peak?
+#### Which names contribute to the 1920s peak?
 A sharp peak could come from one very common dog name or from many names sharing a peak decade. Attach each dog's name to its peak-decade match, then count the names contributing to the 1920s point across all income bands.
 ```{r}
 #| label: count-names-behind-1920s-peak
@@ -561,7 +600,7 @@ names_behind_1920s_peak |>
 
 The peak contains 8,794 dogs across 760 names. LOLA contributes 609 dogs (6.9%); the five largest contributors together account for 20.2%. It is not a spike caused by just one name.
 
-### Why selecting a peak makes a sharp profile
+##### Why selecting a peak makes a sharp profile
 LOLA illustrates what this measure leaves out. Its 2010s birth count is close to its 1920s maximum, but only the 1920s qualify as its peak. All dogs named LOLA therefore contribute to the 1920s point in this chart. This selection can produce a sharper profile than the underlying histories; the weighted-average and top-100 measures describe different aspects of those histories.
 ```{r}
 #| label: show-lola-near-peak-decades
@@ -570,7 +609,7 @@ baby_names_rank_by_decade_prepared |>
   select(name, decade, births)
 ```
 
-## Inspect individual Census areas
+### Inspect individual Census areas
 The income-band summaries count every dog equally. Here each point displays one ZCTA's average name year, again counting each recognized dog once within its area. Point area represents the number of recognized dogs. The fitted line uses those same counts as weights so each recognized dog contributes equally. No minimum-area-size filter is applied.
 ```{r}
 #| label: summarize-name-year-by-zcta
@@ -588,7 +627,7 @@ area_name_years |>
   preview()
 ```
 
-### Keep capped estimates visible without inventing incomes
+#### Keep capped estimates visible without inventing incomes
 Ordinary estimates have a numeric horizontal position. Capped estimates have only the category "$250,000 or more", so they appear in a separate panel with the same vertical scale and point-size scale. Their numeric income stays missing. Labels identify the capped areas; horizontal placement within that panel has no numeric income meaning.
 ```{r}
 #| label: separate-numeric-and-capped-area-incomes
@@ -608,7 +647,7 @@ areas_with_capped_income |>
   select(zcta, recognized_dogs, mean_baby_birth_year)
 ```
 
-### Fit the income relationship with equal weight per dog
+#### Fit the income relationship with equal weight per dog
 Divide income by 50,000 so the slope describes a $50,000 income difference. `lm()` fits a straight line; `~` specifies the outcome on the left and the income variable on the right. Each area's weight is its recognized-dog count. This gives the same slope and intercept as an equal-weight fit to individual dogs, because dogs in the same area share its income value.
 
 Only numeric-income areas fit the line. Capped areas remain visible separately, and remain included in the earlier income-band comparisons. We show a descriptive fitted line without a confidence ribbon or p-value.
@@ -644,7 +683,7 @@ areas_for_regression |>
   income_line_values
 ```
 
-### Draw the two panels with matching scales
+#### Draw the two panels with matching scales
 Use the full area table to establish common year and point-size limits. The left panel uses an ordinary dollar scale. The right panel is categorical, not an extension of that dollar axis.
 ```{r}
 #| label: plot-area-name-year-panels
@@ -725,7 +764,22 @@ Top-100 and recognition percentages use all selected dogs in each band. Average-
 Dogs are estimated from license records under the explained consolidation rule, and each retained dog's ZIP comes from its earliest observed license. That ZIP is a proxy for location around naming, not a verified naming location. The preparation appendix retains alternative consolidation rules for inspecting this assumption.
 
 # A challenge we are proud to have solved
-TODO: Choose a resolved wrangling problem and explain it using the relevant before-and-after data. Dog identity remains an open question and should not be presented as solved.
+<!-- Joint reflection drafted for Aslan and Shweta to review together before submission. -->
+The dog-license data did not provide a reliable identifier for an individual dog. A dog could have several licenses because of renewals, revisions or a change of address; different dogs could also share a name, breed, sex and birth year. Treating every license as a dog would count some dogs repeatedly, while combining every record with matching characteristics could merge separate dogs.
+
+The challenge was to draw consistent boundaries with incomplete evidence. We considered license timing alongside the identifying fields and ZIP. For example, SCOOPER's closely issued records shared an expiry month and day but had different expiry years, suggesting a license-term revision. DEXTER's next license began shortly before the earlier license expired, making renewal a plausible explanation. These examples helped us examine patterns across the data rather than make a separate exception for each dog.
+
+We translated those judgments into explicit stages: handle likely term revisions, assess same-ZIP connections, assess remaining cross-ZIP renewals, leave competing connections unresolved, and assemble the accepted links into estimated dogs. Time windows draw practical boundaries: without a stated cutoff, similar records could receive different treatment depending on which example we happened to inspect. A deterministic rule makes the same inputs receive the same treatment, lets another person reproduce the result, and makes the assumptions available for criticism. It does not make the identity inference certain.
+
+The resulting procedure retains source correspondence and uses the earliest observed license to supply each estimated dog's fields. Comparing alternative rule sets helped us see which results depended on the consolidation choices. The accomplishment is an inspectable, reproducible way to work with uncertain records. Further investigation of how issuing locations record renewals and corrections could strengthen those rules.
 
 # Learning new tools
-TODO: Write the collaborators' own account of the tools they learned, where they found help and what was difficult.
+## Aslan
+I learned to use LLM agents and GitHub as part of an iterative data-wrangling workflow. Agents helped me inspect candidate matches and surface edge cases, while GitHub helped keep the preparation contributions, proposed changes and shared analysis available for separate review.
+
+The consolidation challenge above taught me that I had to direct the reasoning rather than accept a plausible explanation for each example. I asked the agent to compare proposed rules across the data and to show what different thresholds changed. That helped me distinguish a general rule from a collection of exceptions fitted to memorable cases, and decide where to draw the boundaries despite incomplete information.
+
+Some of the code became too complicated for me to comfortably explain. I used the agent to break it into smaller operations, display intermediate tables and visualize actual license periods and group assignments. Those visualizations helped me understand that deciding which records to connect and collecting already accepted connections into groups are different operations. Making the code readable enough to explain was part of learning the tools, not just a final presentation step.
+
+If I pursued this as a research project, I would want to investigate the data-gathering practices at the issuing locations. Better information about how renewals and corrections are recorded could improve the consolidation decisions beyond what an agent or the available fields alone can establish.
+<!-- Shweta's own learning account is pending; tracked in the shared-analysis spike. -->

@@ -1,0 +1,71 @@
+/* Readability adjustments; retain Quarto's default visual theme. */
+pre, code { font-variant-ligatures: none; }
+div.sourceCode, pre { overflow-x: auto; }
+pre code { white-space: pre; overflow-wrap: normal; }
+.pagedtable-wrapper { overflow-x: auto; }
+.pagedtable table { font-size: 0.9rem; }
+.pagedtable th { font-weight: 600; }
+.pagedtable tbody tr:nth-child(even) { background: #f6f8f9; }
+figure img { max-width: 100%; }
+
+/* Center readable text blocks while allowing outputs to use more space when needed. */
+main.content { min-width: 0; }
+main.content p, main.content > header, main.content h1, main.content h2,
+main.content h3, main.content h4, main.content h5, main.content h6,
+main.content section > ul, main.content section > ol,
+main.content .code-copy-outer-scaffold, main.content details.code-fold,
+main.content .cell-output-stdout, main.content .cell-output-stderr {
+  width: 100%;
+  max-width: 48rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+main.content .code-copy-outer-scaffold { position: relative; }
+main.content .cell, main.content .cell-output-display { min-width: 0; }
+main.content .cell-output-display { max-width: 100%; overflow-x: auto; }
+main.content .cell-output-display > p { max-width: none; text-align: center; }
+.pagedtable-wrapper { width: 100%; max-width: 100%; border: 0; }
+.pagedtable table { width: auto; margin-inline: auto; border: 1px solid #ccc; }
+.pagedtable-padding-col { display: none !important; }
+.pagedtable-footer { text-align: center; }
+.pagedtable-not-empty .pagedtable-footer { border-top: 0; }
+.pagedtable th, .pagedtable td { white-space: nowrap; max-width: none !important; padding-inline: 0.65rem; }
+#TOC { overflow-wrap: break-word; }
+#TOC ul ul { padding-left: 0.65rem; }
+
+/* A wider navigation column participates in page flow; there is no separate scroll pane. */
+@media (min-width: 992px) {
+  #quarto-content.page-columns {
+    display: grid;
+    grid-template-columns: 21rem minmax(0, 1fr);
+    column-gap: 2rem;
+    padding: 1.5rem 2rem 2rem 1rem;
+  }
+  #quarto-content main.content { grid-column: 2; grid-row: 1; width: 100%; margin: 0; }
+  #quarto-sidebar-toc-left {
+    grid-column: 1;
+    grid-row: 1;
+    position: sticky;
+    align-self: start;
+    top: 1rem;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+  }
+  #quarto-sidebar-toc-left #TOC { max-height: none; overflow: visible; }
+  #quarto-margin-sidebar { display: none; }
+}
+
+/* Keep row counts and pagination together beneath the table. */
+.pagedtable-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.pagedtable-footer .pagedtable-info { order: 0; flex-basis: 100%; }
+.pagedtable-footer > a { order: 1; float: none; }
+.pagedtable-footer .pagedtable-indexes { order: 2; float: none; }
+.pagedtable-footer > a:first-child { order: 3; }

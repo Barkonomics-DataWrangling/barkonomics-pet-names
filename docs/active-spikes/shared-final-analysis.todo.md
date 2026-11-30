@@ -1,6 +1,6 @@
 ---
 attention: live
-reviewed: 2026-11-28
+reviewed: 2026-11-30
 tags: [barkonomics, analysis]
 ---
 # Shared final-analysis tasks
@@ -11,7 +11,10 @@ Review the working R analysis with Shweta through draft PR #13. Both preparation
 - Reconcile the proposed income interface with Shweta; do not infer her acceptance.
 - Review the R workflow and proposed findings with Shweta using [the review guide](../shared-analysis-review.md).
 - Implement and verify the workflow in Python pandas, DuckDB SQL and Excel Power Query, then present equivalent operations in synchronized framework tabs.
-- Complete input screenshots, course setup, challenge and learning sections; render and inspect the full four-framework HTML before submission.
+- Review the drafted joint challenge with Shweta and add her own learning account; Aslan should review his expanded learning draft.
+- Split publication by ownership: dog/baby/matching notebook and helper changes through PR #11 first; report, income-section hierarchy, setup, source images and CSS through PR #13. Bring the preparation commit into the dependent analysis branch without duplicating it. Check existing working edits before transferring files.
+- Website-inspired visual theming remains optional and separate from the approved navigation and table-width improvements.
+- Add synchronized framework tabs when their implementations exist; no empty placeholder tabs in the current report. Render and inspect the complete four-framework HTML before submission.
 - Retarget the draft PR to main after preparation dependencies land; verify the review diff and avoid merging the analysis into the preparation branch.
 ## Done
 - Established a separate issue and branch from the published preparation checkpoint.
@@ -29,3 +32,12 @@ Review the working R analysis with Shweta through draft PR #13. Both preparation
 - Added the approved descriptive ZCTA scatterplot: equal-dog means, point area proportional to recognized-dog counts, and a separate capped-income panel with shared year and size scales. The 177 numeric-income areas cover 77,049 recognized dogs; three capped areas cover 311. Checked that count-weighted area means reproduce every existing band mean.
 - Added the approved weighted regression line without a confidence ribbon or p-value. Fit covers 77,049 recognized dogs in 177 numeric-income areas; capped areas remain separately visible. Verified its coefficients match an equal-weight individual-dog fit: slope −2.758 name-years per $50,000. Inspected the updated chart.
 - Completed the R-review editorial pass with the decade chart leading the findings and explicit comparison coverage. Rendered final-analysis.html successfully in a fresh R session (293 stages); confirmed all 25 figures and script/style resources are embedded. Added the collaborator review guide and tracked the remaining four-framework work.
+
+- November 30: added source-format image excerpts from all four saved inputs, the course setup chunks, a joint challenge draft and Aslan’s learning draft. Removed visible implementation TODOs. Kept heading nesting unchanged pending discussion.
+- November 30: grouped compound-name recording with formatting, moved unknown-breed counting to the final summary, labeled operation/result columns and added horizontal links in the procedure diagram. Replaced five explicit console prints with display-only date formatting and native HTML dataframe output. All prepared dog rows, fields, types and order match the saved pre-edit output exactly.
+- November 30 validation: the full report renders with the unmodified course R/Python/SQL setup chunks. Inspected source excerpts, the revised procedure image and rendered DEXTER table; the table now has HTML headers and column navigation instead of wrapped console text. All 29 PNG figures are embedded and no visible TODO remains. No commits or publication performed.
+- November 30: implemented the approved semantic hierarchy while preserving every detailed teaching heading, grouped income preparation and joining under one parent, and ordered authors Shweta then Aslan. Standardized the source format label to annual CSV files (.txt).
+- November 30: colocated source links, organizations, formats and row meanings with the four source samples; restored the brief Freakonomics motivation. Enabled all six TOC levels with an expanded left navigation rail and separate prose/code versus output widths.
+- November 30 layout review: restored contextual TOC expansion while retaining six heading levels, widened the left rail and removed its fixed independent scrolling pane. Centered prose, headings and code within the main area, constrained the copy-button wrapper with the code, and kept table columns at content width.
+- November 30 follow-up: aligned code-fold headers and stderr with the prose/code width; grouped table pagination beneath row counts. Folded only the procedure overview and explanatory license-card drawing setup. Suppressed the SSA import type message while retaining the data preview and parsing warnings. Consolidating cleaning statistics into end-of-preparation summaries remains a discussion item; no outputs were moved.
+- November 30 publication: preparation presentation changes published in PR #11 as 40080d8 and merged into this dependent analysis branch with their commit identity preserved. Report presentation, source examples, setup and review materials are checkpointed for PR #13. A self-contained R-only HTML copy is prepared for instructor review; no Canvas submission or message has been sent.

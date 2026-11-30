@@ -1,13 +1,13 @@
-## Prepare geographic and income information
+### Prepare the ZIP-to-income lookup
 The HRSA crosswalk assigns postal ZIP codes to Census ZIP Code Tabulation Areas (ZCTAs). The Census table supplies median household income and its margin of error for each ZCTA. We prepare one row per ZIP, retaining the area identifier so the source of each income estimate stays visible.
 
-## Load the packages
+#### Load the packages
 ```{r}
 #| label: income-preparation-setup
 library(tidyverse)
 ```
 
-## Read the ZIP-to-area crosswalk
+#### Read the ZIP-to-area crosswalk
 Read the saved workbook as text to preserve identifier formatting, including leading zeros. Give ZIP its working name, `zipcode`, here.
 ```{r}
 #| label: read-zip-crosswalk
@@ -25,7 +25,7 @@ zip_crosswalk <- readxl::read_excel(
   )
 ```
 
-## Mark the ZIPs selected by our NYC rule
+#### Mark the ZIPs selected by our NYC rule
 The prefix lookup assigns boroughs; 11004 and 11005 are included separately as Queens. This is our existing selection rule, not an exact geographic boundary test. `str_sub()` takes the first three characters. The left join keeps every crosswalk row, including prefixes without a borough. `in_nyc` records the classification without removing rows.
 ```{r}
 #| label: flag-nyc-zips
@@ -54,7 +54,7 @@ zip_crosswalk |>
   zip_areas
 ```
 
-## Read the saved Census income table
+#### Read the saved Census income table
 The JSON file contains a grid of text, with headings in its first row. Assign those headings, remove that first row, and turn the remaining records into a tibble. The empty position after the comma means all columns.
 ```{r}
 #| label: read-saved-census-income
@@ -66,7 +66,7 @@ income_raw[-1, ] |>
   income_records
 ```
 
-## Select the supplied area identifier and amounts
+#### Select the supplied area identifier and amounts
 The Census supplies the ZCTA identifier directly. Keep it as text and retain the two amounts needed for preparation.
 ```{r}
 #| label: select-income-fields
@@ -80,7 +80,7 @@ income_records |>
   income_fields
 ```
 
-## Convert the amounts to numbers
+#### Convert the amounts to numbers
 This changes the type of income and margin of error; the next step interprets special codes.
 ```{r}
 #| label: convert-income-amounts
@@ -92,7 +92,7 @@ income_fields |>
   income_numbers
 ```
 
-## Handle missing and capped estimates
+#### Handle missing and capped estimates
 Negative Census codes mean that a usable amount is unavailable. The code 250001 means “$250,000 or more,” not an exact estimate of $250,001. Record the status before replacing special values with missing values. `NA_real_` means a missing numeric value, not zero. Keep every area row.
 
 The [Census annotation notes](https://www.census.gov/data/developers/data-sets/acs-1year/data-notes.html) describe these special-value conventions.
@@ -119,7 +119,7 @@ income_numbers |>
   income_clean
 ```
 
-## Describe relative sampling uncertainty
+#### Describe relative sampling uncertainty
 The coefficient of variation compares the standard error with the income estimate. Divide the supplied 90% margin of error by 1.645 to obtain the standard error, then divide by income. For ZCTA 10001, `(25244 / 1.645) / 129852` is about 11.8%. This describes sampling precision, not the accuracy of the ZIP mapping or a probability that the estimate is correct.
 
 DECISION: Confirm the source for the 15% and 30% category boundaries. These match [Housing Assistance Council guidance](https://www.ruraldatacentral.org/Content/DataReliability), a plausible precedent rather than a verified source for this implementation. [PSRC guidance](https://psrc.github.io/psrccensus/articles/calculate-reliability-moe-transformed-acs.html) explains the calculation and similar categories. Retain the existing ordinary labels while reviewing whether lower/moderate/higher relative sampling uncertainty would be clearer. The categories are conventions, not universal divisions between trustworthy and untrustworthy data.
@@ -143,7 +143,7 @@ income_with_precision |>
   area_income
 ```
 
-## Assign fixed income bands
+#### Assign fixed income bands
 Use four descriptive bands of area median household income: under $50,000, $50,000–under $100,000, $100,000–under $150,000, and $150,000 or more. These are not official social-class categories. A boundary value enters the higher band: $50,000 enters the second band, for example.
 
 Classify capped estimates first: “$250,000 or more” belongs in the highest band even though its exact numeric income is missing. Leave unavailable estimates without a group. This classification depends only on the income reference, not on the number of dogs or areas in the comparison.
@@ -161,7 +161,7 @@ area_income |>
   area_income_grouped
 ```
 
-## Prepare one ZIP-to-income lookup
+#### Prepare one ZIP-to-income lookup
 For each postal ZIP, the left join attaches the income row with its assigned ZCTA. Keep all ZIPs, including any without a matching income row. Several ZIPs may share one ZCTA and its income estimate. An unmatched Census row would leave `income_status` missing; that differs from a matched row explicitly marked “no estimate.”
 ```{r}
 #| label: prepare-zip-income
@@ -182,7 +182,7 @@ zip_areas |>
   zip_income
 ```
 
-## Summarize the selected geography
+#### Summarize the selected geography
 Count postal ZIPs and distinct Census areas by the borough assigned by our rule. These counts do not claim that each area lies wholly within that borough.
 ```{r}
 #| label: summarize-prepared-boroughs
@@ -195,7 +195,7 @@ zip_income |>
   )
 ```
 
-## Report income availability
+#### Report income availability
 Count each Census area once, even when several ZIPs share it. This counts areas, not dogs.
 ```{r}
 #| label: summarize-income-availability
@@ -205,7 +205,7 @@ zip_income |>
   count(income_status, name = "census_areas")
 ```
 
-## Inspect one mapping for each income status
+#### Inspect one mapping for each income status
 Select the first ZIP in each status for display. This does not filter the prepared lookup. The supplied margin of error remains available where reported; capped or unavailable exact incomes remain missing in `income`.
 ```{r}
 #| label: show-income-mapping-examples
