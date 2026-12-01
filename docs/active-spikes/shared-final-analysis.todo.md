@@ -1,6 +1,6 @@
 ---
 attention: live
-reviewed: 2026-11-30
+reviewed: 2026-12-01
 tags: [barkonomics, analysis]
 ---
 # Shared final-analysis tasks
@@ -10,13 +10,13 @@ Review the working R analysis with Shweta through draft PR #13. Both preparation
 ## To do
 - Reconcile the proposed income interface with Shweta; do not infer her acceptance.
 - Review the R workflow and proposed findings with Shweta using [the review guide](../shared-analysis-review.md).
-- Implement and verify the workflow in Python pandas, DuckDB SQL and Excel Power Query, then present equivalent operations in synchronized framework tabs.
+- Track Python pandas, DuckDB SQL and Excel Power Query implementation in [issue #14](https://github.com/Barkonomics-DataWrangling/barkonomics-pet-names/issues/14). Aslan authorized proceeding against the current R baseline while collaborator review remains open.
 - Review the drafted joint challenge with Shweta and add her own learning account; Aslan should review his expanded learning draft.
-- Split publication by ownership: dog/baby/matching notebook and helper changes through PR #11 first; report, income-section hierarchy, setup, source images and CSS through PR #13. Bring the preparation commit into the dependent analysis branch without duplicating it. Check existing working edits before transferring files.
 - Website-inspired visual theming remains optional and separate from the approved navigation and table-width improvements.
 - Add synchronized framework tabs when their implementations exist; no empty placeholder tabs in the current report. Render and inspect the complete four-framework HTML before submission.
 - Retarget the draft PR to main after preparation dependencies land; verify the review diff and avoid merging the analysis into the preparation branch.
 ## Done
+- Split publication by ownership: dog/baby/matching notebook and helper changes through PR #11 first; report, income-section hierarchy, setup, source images and CSS through PR #13. Bring the preparation commit into the dependent analysis branch without duplicating it. Check existing working edits before transferring files. Completed November 30: preparation 40080d8 is in PR #11 and preserved in PR #13 by merge 19cf9c5; report changes are published through f0e7d37.
 - Established a separate issue and branch from the published preparation checkpoint.
 - Imported only the proposed income-preparation notebook and its two saved inputs, preserving source provenance.
 - Added the ZIP left join and coverage examples directly in final-analysis.qmd; all 96,810 dogs and baby-name fields remain. The temporary execution checks unique ZIP keys, preserved rows/fields and reconciled coverage totals. Selected NYC ZIPs: 95,950 ordinary estimates, 379 capped estimates and 18 unavailable estimates; 410 dogs outside the NYC rule and 53 unmatched ZIPs.
@@ -40,4 +40,4 @@ Review the working R analysis with Shweta through draft PR #13. Both preparation
 - November 30: colocated source links, organizations, formats and row meanings with the four source samples; restored the brief Freakonomics motivation. Enabled all six TOC levels with an expanded left navigation rail and separate prose/code versus output widths.
 - November 30 layout review: restored contextual TOC expansion while retaining six heading levels, widened the left rail and removed its fixed independent scrolling pane. Centered prose, headings and code within the main area, constrained the copy-button wrapper with the code, and kept table columns at content width.
 - November 30 follow-up: aligned code-fold headers and stderr with the prose/code width; grouped table pagination beneath row counts. Folded only the procedure overview and explanatory license-card drawing setup. Suppressed the SSA import type message while retaining the data preview and parsing warnings. Consolidating cleaning statistics into end-of-preparation summaries remains a discussion item; no outputs were moved.
-- November 30 publication: preparation presentation changes published in PR #11 as 40080d8 and merged into this dependent analysis branch with their commit identity preserved. Report presentation, source examples, setup and review materials are checkpointed for PR #13. A self-contained R-only HTML copy is prepared for instructor review; no Canvas submission or message has been sent.
+- November 30 publication: preparation presentation changes published in PR #11 as 40080d8 and merged into this dependent analysis branch with their commit identity preserved. Report presentation, source examples, setup and review materials are checkpointed for PR #13. A self-contained R-only HTML copy was prepared. Instructor review submission is not planned.
