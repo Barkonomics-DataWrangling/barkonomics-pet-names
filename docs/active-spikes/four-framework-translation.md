@@ -1,6 +1,6 @@
 ---
 attention: live
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 tags: [barkonomics, translation, sql, python, excel]
 ---
 # Translate the settled R workflow
@@ -15,7 +15,7 @@ The R rules and their explanations are the working baseline. Translate the opera
 
 ## Baby-name outputs to preserve
 All seven references already exist in `baby-names.qmd`:
-- `baby_names_yearly_prepared`: published name/sex/year records, formatted name, source filename and decade.
+- `baby_names_yearly_prepared`: published name/sex/year records, formatted name and decade. The filename is retained during import and dropped after extracting year.
 - `baby_names_rank_by_decade_prepared`: one formatted name per decade, summed births and its sequential rank.
 - `baby_names_top100_by_decade_prepared`: name/decade pairs at ranks 1–100; 100 per decade, 1,400 in total.
 - `all_distinct_baby_names`: one row per formatted name anywhere in the selected records, including names outside the top 100.
@@ -83,4 +83,9 @@ Organize the report by these operations with synchronized R/Python/SQL/Excel tab
 - [DuckDB multiple-file reading](https://duckdb.org/docs/stable/data/multiple_files/overview): direct source import.
 - [Excel Power Query limits](https://support.microsoft.com/en-us/excel/power-query-specifications-and-limits-in-excel): worksheet output is limited to 1,048,576 rows. Keep the approximately two million annual source records in a connection/query, not a worksheet.
 
-The import details, pandas per-group counter and Power Query per-group index are the main extensions to explain. This is the proposed implementation plan, not a claim that those translations have run.
+The import details, pandas per-group counter and Power Query per-group index are the main extensions to explain. Python and DuckDB baby-name preparation now pass full row-level parity checks against R. Power Query has source files but awaits native execution. Later stages and report assembly remain in progress.
+
+## Questions and verification gaps for the implementation review
+- Excel: establish a refreshable workbook and verify all query outputs natively; inspect alphabetical collation for tied birth counts. Keep the annual table connection-only.
+- Report environment: the first Python parity run used pandas 2.2.3. Re-run with the course-required pandas 3 environment when integrating executable report tabs.
+- Collaborator feedback may amend the R consolidation baseline; translations must track any explicitly accepted changes rather than treat current implementation as joint approval.
