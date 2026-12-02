@@ -7,10 +7,22 @@ library(tidyverse)
 source("helpers.R")
 ```
 
+```{r}
+#| label: dog-translation-sql-setup
+#| include: false
+source("translations/sql/setup.R")
+```
+
 #### Read the license records
 Read ZIP codes as text because they are identifiers. Let `read_csv()` infer the other column types: birth and extract years become numbers, and license dates become date-times. `read_csv()` normally reads empty fields and the text "NA" as missing values and trims surrounding spaces. We count and exclude the remaining missing-name labels below.
 
 Keep ZIP strings as supplied. Geographic matching belongs to the later income work.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: read-license-records
@@ -23,8 +35,52 @@ dogs_raw |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-read-license-records
+import pandas as pd
+
+# Match readr's empty/NA handling; other pandas default missing tokens remain literal text.
+dogs_raw = pd.read_csv("data/raw/nyc-dogs-2024.csv", dtype="str", keep_default_na=False)
+for column_name in dogs_raw.columns:
+    dogs_raw[column_name] = dogs_raw[column_name].str.strip()
+dogs_raw = dogs_raw.replace({"": pd.NA, "NA": pd.NA})
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-read-license-records
+--| connection: con
+CREATE OR REPLACE TABLE dogs_raw AS
+SELECT row_number() OVER () AS source_row_id, *
+FROM read_csv('data/raw/nyc-dogs-2024.csv', all_varchar=true, nullstr=['', 'NA']);
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Raw = Csv.Document(File.Contents(ProjectFolder & "/data/raw/nyc-dogs-2024.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
+    Trimmed = Table.TransformColumns(Headers, List.Transform(Table.ColumnNames(Headers), each {_, Text.Trim, type text})),
+    Missing = Table.ReplaceValue(Table.ReplaceValue(Trimmed, "", null, Replacer.ReplaceValue, Table.ColumnNames(Trimmed)), "NA", null, Replacer.ReplaceValue, Table.ColumnNames(Trimmed)),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Number the source records
 Number the licenses before filtering or sorting. `source_row_id` lets us find each recorded license in the saved CSV after later transformations. `row_number()` assigns 1, 2, 3 and so on in the current row order.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: number-source-records
@@ -36,8 +92,42 @@ licenses_numbered |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-number-source-records
+licenses_numbered = dogs_raw.assign(source_row_id=range(1, len(dogs_raw) + 1))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-number-source-records
+--| connection: con
+-- SQL combines this operation with the next named transformation.
+SELECT count(*) AS records FROM dogs_raw;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Numbered = Table.AddIndexColumn(Missing, "source_row_id", 1, 1, Int64.Type),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Give the license fields clear names
 Give the city's columns clear working names. This changes the headings without changing their values.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: name-license-columns
@@ -56,10 +146,55 @@ licenses_renamed |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-name-license-columns
+licenses_renamed = licenses_numbered.rename(columns={
+    "animalname": "name", "animalgender": "sex", "animalbirth": "birth_year", "breedname": "breed",
+    "licenseissueddate": "license_issue_date", "licenseexpireddate": "license_expiry_date",
+})
+licenses_renamed["birth_year"] = pd.to_numeric(licenses_renamed["birth_year"])
+licenses_renamed["license_issue_date"] = pd.to_datetime(licenses_renamed["license_issue_date"])
+licenses_renamed["license_expiry_date"] = pd.to_datetime(licenses_renamed["license_expiry_date"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-name-license-columns
+--| connection: con
+CREATE OR REPLACE TABLE licenses_renamed AS
+SELECT source_row_id, trim(animalname) AS name, trim(animalgender) AS sex,
+       CAST(animalbirth AS INTEGER) AS birth_year, trim(breedname) AS breed,
+       trim(zipcode) AS zipcode, CAST(licenseissueddate AS TIMESTAMP) AS license_issue_date,
+       CAST(licenseexpireddate AS TIMESTAMP) AS license_expiry_date
+FROM dogs_raw;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Renamed = Table.RenameColumns(Numbered, {{"animalname", "name"}, {"animalgender", "sex"}, {"animalbirth", "birth_year"}, {"breedname", "breed"}, {"licenseissueddate", "license_issue_date"}, {"licenseexpireddate", "license_expiry_date"}}),
+    Typed = Table.TransformColumnTypes(Renamed, {{"birth_year", Int64.Type}, {"license_issue_date", type datetime}, {"license_expiry_date", type datetime}}, "en-US"),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Count missing names by ZIP
 The city uses six text labels when a name is not recorded. Import has already read "NA" and empty fields as missing values; the other labels remain text. Count both kinds together: `is.na(name)` identifies existing missing values, and `name %in% missing_name_labels` identifies names in our exclusion list. The `|` means either condition is enough. `sum()` counts those records without adding a flag column or changing their names.
 
 Group by the recorded ZIP to count all source licenses and the licenses without usable names, then divide to get the missing-name share. This shows whether some areas have less complete name information.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: summarize-missingness-by-zip
@@ -84,10 +219,54 @@ missing_by_zip |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-summarize-missingness-by-zip
+missing_name_labels = ["UNKNOWN", "NAME NOT PROVIDED", "NONE", "NA", ".", "NONAME"]
+licenses_missingness = licenses_renamed.assign(
+    missing_name=licenses_renamed["name"].isna() | licenses_renamed["name"].isin(missing_name_labels)
+)
+missing_by_zip = licenses_missingness.groupby("zipcode", dropna=False, as_index=False).agg(
+    source_license_records=("source_row_id", "size"), missing_name_records=("missing_name", "sum")
+)
+missing_by_zip = missing_by_zip.assign(missing_name_share=missing_by_zip["missing_name_records"] / missing_by_zip["source_license_records"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-summarize-missingness-by-zip
+--| connection: con
+CREATE OR REPLACE TABLE missing_by_zip AS
+SELECT zipcode, count(*) AS source_license_records,
+       count(*) FILTER (WHERE name IS NULL OR name IN ('UNKNOWN','NAME NOT PROVIDED','NONE','NA','.','NONAME')) AS missing_name_records,
+       missing_name_records::DOUBLE / source_license_records AS missing_name_share
+FROM licenses_renamed GROUP BY zipcode;
+```
+
+###### Excel
+
+The `Named` filter below excludes missing-name labels. For the missingness preview, group the preceding `Typed` table by ZIP and count all rows and rows satisfying the inverse of this filter.
+
+```powerquery
+    Named = Table.SelectRows(Typed, each [name] <> null and not List.Contains({"UNKNOWN", "NAME NOT PROVIDED", "NONE", "NA", ".", "NONAME"}, [name])),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 The preview shows the six ZIPs with the largest missing-name shares; `missing_by_zip` retains every ZIP, including those with no missing names.
 
 #### Exclude licenses without names
 `drop_na(name)` removes existing missing values. The following filter removes names in the exclusion list. `!` means "not": keep a name only when it is not one of those labels. No recoding is needed.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: exclude-missing-names
@@ -100,6 +279,34 @@ named_licenses |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-exclude-missing-names
+named_licenses = licenses_missingness.query("not missing_name").drop(columns="missing_name")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-exclude-missing-names
+--| connection: con
+CREATE OR REPLACE TABLE named_licenses AS
+SELECT * FROM licenses_renamed WHERE name IS NOT NULL AND name NOT IN ('UNKNOWN','NAME NOT PROVIDED','NONE','NA','.','NONAME');
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Named = Table.SelectRows(Typed, each [name] <> null and not List.Contains({"UNKNOWN", "NAME NOT PROVIDED", "NONE", "NA", ".", "NONAME"}, [name])),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Count and exclude implausible ages
 
 Estimate age when the license was issued by subtracting the recorded birth year from the issue year. Because we do not know the birthday, this is the age the dog turns that calendar year, not its exact age on the issue date. Keeping estimates from 0 through 25 is a judgment call, not a biological maximum; it may exclude genuine exceptionally old dogs.
@@ -107,6 +314,12 @@ Estimate age when the license was issued by subtracting the recorded birth year 
 `year()` extracts the year from the imported license date. It comes from lubridate, included in tidyverse. The birth year is already numeric, so subtract it directly. In this snapshot, the malformed birth years also produce ages outside the accepted range, so no separate four-digit check is needed. `between()` includes both endpoints.
 
 The optional [birth-year inference reference](appendices/birth-year-inferences.qmd) preserves six considered corrections. We exclude those records rather than guess their birth years.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: exclude-unusable-birth-years
@@ -134,6 +347,41 @@ usable_licenses |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-exclude-unusable-birth-years
+licenses_with_age = named_licenses.assign(issue_year=named_licenses["license_issue_date"].dt.year)
+licenses_with_age = licenses_with_age.assign(age_at_issue=licenses_with_age["issue_year"] - licenses_with_age["birth_year"])
+excluded_birth_year_licenses = licenses_with_age.query("age_at_issue < 0 or age_at_issue > 25")
+usable_licenses = licenses_with_age.query("0 <= age_at_issue <= 25").drop(columns=["issue_year", "age_at_issue"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-exclude-unusable-birth-years
+--| connection: con
+CREATE OR REPLACE TABLE licenses_with_age AS
+SELECT *, year(license_issue_date) - birth_year AS age_at_issue FROM named_licenses;
+
+CREATE OR REPLACE TABLE usable_licenses AS
+SELECT * EXCLUDE (age_at_issue) FROM licenses_with_age WHERE age_at_issue BETWEEN 0 AND 25;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    WithAge = Table.AddColumn(Named, "age_at_issue", each Date.Year([license_issue_date]) - [birth_year], Int64.Type),
+    Eligible = Table.SelectRows(WithAge, each [age_at_issue] <> null and [age_at_issue] >= 0 and [age_at_issue] <= 25),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 This excludes 59 named licenses: 33 with malformed birth years and 26 with age estimates above 25 from four-digit birth years. Together with the 5,810 missing-name exclusions, it leaves 100,105 licenses for preparation.
 
 #### Format names for matching
@@ -143,6 +391,12 @@ This excludes 59 named licenses: 33 with malformed birth years and 26 with age e
 Count compound names in the cleaning report without excluding the dogs. Record internal spaces and hyphens before removing separators from the matching spelling.
 
 The pattern below has two alternatives separated by `|`: whitespace between non-whitespace characters, or a hyphen with a non-whitespace, non-hyphen character on each side. It flags `MARY JANE` and `WALL-E`, but not a trailing hyphen such as `CHLOE-`. `str_detect()` returns TRUE when a name matches the pattern. The compound-name report column is left out of the final dog table.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: prepare-cleaning-report-fields
@@ -162,9 +416,43 @@ licenses_for_formatting |>
   distinct(name, compound_name)
 ```
 
+###### Python
+
+```{python}
+#| label: py-prepare-cleaning-report-fields
+licenses_for_formatting = usable_licenses.assign(compound_name=usable_licenses["name"].str.contains(r"\S\s+\S|[^\s-]-[^\s-]"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-prepare-cleaning-report-fields
+--| connection: con
+-- SQL combines this operation with the next named transformation.
+SELECT count(*) AS records FROM dogs_raw;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Formatted = Table.TransformColumns(Eligible, {{"name", each Text.Remove(Text.Upper(_), {" ", "-", "#(tab)", "#(cr)", "#(lf)"}), type text}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Remove separators from the matching spelling
 
 Uppercase the whole name, then remove all whitespace and ASCII hyphens, including trailing hyphens. For example, `WALL-E` becomes `WALLE` and `CHLOE-` becomes `CHLOE`. The compound-name report counts internal separators; it does not control which hyphens are removed.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: format-names
@@ -183,6 +471,35 @@ name_formatting_examples |>
   left_join(licenses_with_matching_names, by = "source_row_id") |>
   distinct(recorded_name, name)
 ```
+
+###### Python
+
+```{python}
+#| label: py-format-names
+licenses_uppercase = licenses_for_formatting.assign(name=licenses_for_formatting["name"].str.upper())
+licenses_with_matching_names = licenses_uppercase.assign(name=licenses_uppercase["name"].str.replace(r"[\s-]", "", regex=True))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-format-names
+--| connection: con
+CREATE OR REPLACE TABLE licenses_with_matching_names AS
+SELECT * EXCLUDE (name), regexp_replace(upper(name), '[\s-]', '', 'g') AS name FROM usable_licenses;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Formatted = Table.TransformColumns(Eligible, {{"name", each Text.Remove(Text.Upper(_), {" ", "-", "#(tab)", "#(cr)", "#(lf)"}), type text}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 The display joins each selected source row to that same row after formatting. A left join keeps every selected example; `source_row_id` identifies the corresponding license. `distinct()` shows each before-and-after spelling once. This comparison is only a display and does not change the preparation tables.
 
@@ -276,6 +593,12 @@ The focused figures below illustrate individual decisions. A combined decision d
 ##### Collapse exact repeated licenses
 First, keep one copy of licenses with identical prepared identity fields and license dates. In this saved snapshot, the 793 additional copies also have identical values in all eight original source columns. Keep the first source row for each repeated record.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: remove-repeated-license-records
 licenses_with_matching_names |>
@@ -284,8 +607,52 @@ licenses_with_matching_names |>
   licenses_unique
 ```
 
+###### Python
+
+```{python}
+#| label: py-remove-repeated-license-records
+identity_columns = ["name", "sex", "birth_year", "breed"]
+license_columns = identity_columns + ["zipcode", "license_issue_date", "license_expiry_date"]
+licenses_unique = licenses_with_matching_names.drop_duplicates(license_columns)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-remove-repeated-license-records
+--| connection: con
+CREATE OR REPLACE TABLE licenses_numbered_copies AS
+SELECT *, row_number() OVER (
+  PARTITION BY name, sex, birth_year, breed, zipcode, license_issue_date, license_expiry_date
+  ORDER BY source_row_id) AS copy_number FROM licenses_with_matching_names;
+
+CREATE OR REPLACE TABLE licenses_unique AS
+SELECT * EXCLUDE (copy_number) FROM licenses_numbered_copies WHERE copy_number = 1;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Identity = {"name", "sex", "birth_year", "breed"},
+    LicenseFields = Identity & {"zipcode", "license_issue_date", "license_expiry_date"},
+    // Buffer the source order so Remove Duplicates retains the first original record.
+    DistinctLicenses = Table.Buffer(Table.Distinct(Table.Buffer(Formatted), LicenseFields)),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Put two licenses side by side
 Prepare the fields needed to compare licenses, keeping their existing names. Use the same records for both sides, called A and B. These letters identify the sides of the comparison; they do not yet say which license was issued first. `license_records_b <- license_records_a` gives B the whole table held in A, not a single record. Both sides contain the same licenses; nothing is saved to disk.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: prepare-license-pair-columns
@@ -297,6 +664,35 @@ licenses_unique |>
 
 license_records_b <- license_records_a
 ```
+
+###### Python
+
+```{python}
+#| label: py-prepare-license-pair-columns
+license_records_a = licenses_unique[identity_columns + ["source_row_id", "zipcode", "license_issue_date", "license_expiry_date"]]
+license_records_b = license_records_a
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-prepare-license-pair-columns
+--| connection: con
+-- SQL combines this operation with the next named transformation.
+SELECT count(*) AS records FROM licenses_unique;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    A = Table.SelectColumns(DistinctLicenses, Identity & {"source_row_id", "zipcode", "license_issue_date", "license_expiry_date"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 For the walkthrough, follow two actual DEXTER licenses through these steps. The source row numbers select this display example only; they do not restrict the matching pipeline. The HTML displays these records as a table; date-only formatting applies to this preview, not the underlying license fields.
 
@@ -313,6 +709,12 @@ license_records_a |>
 
 Join records whose name, sex, birth year and breed match. The join keeps these four matching columns once. For the other columns, `suffix = c("_a", "_b")` adds the side to the existing name: for example, `license_issue_date_a` and `license_issue_date_b`. Each license still has both an issue date and an expiry date. ZIP is not a join requirement because a dog may have moved.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: pair-matching-licenses
 license_records_a |>
@@ -324,6 +726,36 @@ license_records_a |>
   ) ->
   license_pairs
 ```
+
+###### Python
+
+```{python}
+#| label: py-pair-matching-licenses
+license_pairs = license_records_a.merge(license_records_b, on=identity_columns, suffixes=("_a", "_b"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-pair-matching-licenses
+--| connection: con
+-- SQL combines this operation with the next named transformation.
+SELECT count(*) AS records FROM licenses_unique;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Pairs = Table.NestedJoin(A, Identity, A, Identity, "B", JoinKind.Inner),
+    NamedA = Table.RenameColumns(Pairs, {{"source_row_id", "source_row_id_a"}, {"zipcode", "zipcode_a"}, {"license_issue_date", "license_issue_date_a"}, {"license_expiry_date", "license_expiry_date_a"}}),
+    ExpandedB = Table.ExpandTableColumn(NamedA, "B", {"source_row_id", "zipcode", "license_issue_date", "license_expiry_date"}, {"source_row_id_b", "zipcode_b", "license_issue_date_b", "license_expiry_date_b"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 An inner join keeps every matching combination. `relationship = "many-to-many"` acknowledges that several licenses on either side can share these fields. The pairs are candidates for comparison, not established matches to the same dog.
 
@@ -342,12 +774,54 @@ license_pairs |>
 ##### Put each pair in date order
 Keep pairs where license B was issued after license A. This removes self-matches, reverse copies of a pair and same-day pairs. It establishes the direction of the comparison; the renewal and correction rules below decide whether a pair qualifies for linking.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: order-license-pairs
 license_pairs |>
   filter(license_issue_date_b > license_issue_date_a) ->
   license_pairs_in_date_order
 ```
+
+###### Python
+
+```{python}
+#| label: py-order-license-pairs
+license_pairs_in_date_order = license_pairs.query("license_issue_date_b > license_issue_date_a")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-order-license-pairs
+--| connection: con
+CREATE OR REPLACE TABLE license_pairs_in_date_order AS
+SELECT a.name, a.sex, a.birth_year, a.breed,
+       a.source_row_id AS source_row_id_a, b.source_row_id AS source_row_id_b,
+       a.zipcode AS zipcode_a, b.zipcode AS zipcode_b,
+       a.license_issue_date AS license_issue_date_a, b.license_issue_date AS license_issue_date_b,
+       a.license_expiry_date AS license_expiry_date_a, b.license_expiry_date AS license_expiry_date_b
+FROM licenses_unique a JOIN licenses_unique b
+ON a.name IS NOT DISTINCT FROM b.name AND a.sex IS NOT DISTINCT FROM b.sex
+AND a.birth_year IS NOT DISTINCT FROM b.birth_year AND a.breed IS NOT DISTINCT FROM b.breed
+WHERE b.license_issue_date > a.license_issue_date;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Ordered = Table.SelectRows(ExpandedB, each [license_issue_date_b] > [license_issue_date_a]),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 Only the forward comparison remains for these two DEXTER licenses: source row 19296 → 56815. Their expiry dates have not been compared yet.
 
@@ -364,6 +838,12 @@ license_pairs_in_date_order |>
 ##### Subtract the license dates
 Subtract license A’s expiry date from license B’s issue date to measure the gap or overlap. Separately, subtract A’s issue date from B’s issue date to measure how close together the licenses were issued.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: subtract-license-dates
 license_pairs_in_date_order |>
@@ -374,7 +854,45 @@ license_pairs_in_date_order |>
   license_time_differences
 ```
 
+###### Python
+
+```{python}
+#| label: py-subtract-license-dates
+license_time_differences = license_pairs_in_date_order.assign(
+    time_from_expiry=license_pairs_in_date_order["license_issue_date_b"] - license_pairs_in_date_order["license_expiry_date_a"],
+    time_between_issues=license_pairs_in_date_order["license_issue_date_b"] - license_pairs_in_date_order["license_issue_date_a"],
+)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-subtract-license-dates
+--| connection: con
+-- SQL combines this operation with the next named transformation.
+SELECT count(*) AS records FROM licenses_unique;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    IssueGaps = Table.AddColumn(Ordered, "days_between_issues", each Duration.TotalDays([license_issue_date_b] - [license_issue_date_a]), type number),
+    Gaps = Table.Buffer(Table.AddColumn(IssueGaps, "days_from_expiry", each Duration.TotalDays([license_issue_date_b] - [license_expiry_date_a]), type number)),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 R gives these differences a time-difference type. Convert them to numeric days so we can compare them with the day windows below. `as.numeric()` is a type conversion; `units = "days"` tells it which unit to use. Without that argument a date-time difference may be expressed in seconds. Negative `days_from_expiry` means overlap; positive means a gap.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: express-license-gaps-in-days
@@ -386,6 +904,40 @@ license_time_differences |>
   select(-time_from_expiry, -time_between_issues) ->
   license_date_gaps
 ```
+
+###### Python
+
+```{python}
+#| label: py-express-license-gaps-in-days
+license_date_gaps = license_time_differences.assign(
+    days_from_expiry=license_time_differences["time_from_expiry"] / pd.Timedelta(days=1),
+    days_between_issues=license_time_differences["time_between_issues"] / pd.Timedelta(days=1),
+).drop(columns=["time_from_expiry", "time_between_issues"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-express-license-gaps-in-days
+--| connection: con
+CREATE OR REPLACE TABLE license_date_gaps AS
+SELECT *, epoch(license_issue_date_b - license_expiry_date_a) / 86400 AS days_from_expiry,
+          epoch(license_issue_date_b - license_issue_date_a) / 86400 AS days_between_issues
+FROM license_pairs_in_date_order;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    IssueGaps = Table.AddColumn(Ordered, "days_between_issues", each Duration.TotalDays([license_issue_date_b] - [license_issue_date_a]), type number),
+    Gaps = Table.Buffer(Table.AddColumn(IssueGaps, "days_from_expiry", each Duration.TotalDays([license_issue_date_b] - [license_expiry_date_a]), type number)),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 For the same DEXTER pair, B was issued four days before A expired, so the expiry difference is −4 days. Their issue dates are 377 days apart. These answer different questions: proximity to expiry suggests a renewal, while proximity between issue dates can suggest a correction.
 
@@ -450,6 +1002,12 @@ license_timeline +
 ##### Consolidate likely license-term changes
 Some licenses are reissued shortly afterward with the same expiry month and day but a later expiry year. Treat these as likely term changes before looking for renewals. Name, sex, birth year and breed already match. Also require the same ZIP and issue dates no more than fourteen days apart. Fourteen days is a judgment call, not a proven boundary. Unknown breeds provide weaker identifying evidence.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: find-likely-license-term-changes
 term_change_window_days <- 14
@@ -471,7 +1029,57 @@ license_date_gaps |>
   possible_term_changes
 ```
 
+###### Python
+
+```{python}
+#| label: py-find-likely-license-term-changes
+term_change_window_days = 14
+term_change_dates = license_date_gaps.assign(
+    expiry_month_a=license_date_gaps["license_expiry_date_a"].dt.month,
+    expiry_month_b=license_date_gaps["license_expiry_date_b"].dt.month,
+    expiry_day_a=license_date_gaps["license_expiry_date_a"].dt.day,
+    expiry_day_b=license_date_gaps["license_expiry_date_b"].dt.day,
+    expiry_year_a=license_date_gaps["license_expiry_date_a"].dt.year,
+    expiry_year_b=license_date_gaps["license_expiry_date_b"].dt.year,
+)
+possible_term_changes = term_change_dates.query(
+    "zipcode_a == zipcode_b and days_between_issues <= @term_change_window_days "
+    "and expiry_month_a == expiry_month_b and expiry_day_a == expiry_day_b and expiry_year_b > expiry_year_a"
+)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-find-likely-license-term-changes
+--| connection: con
+CREATE OR REPLACE TABLE possible_term_changes AS
+SELECT * FROM license_date_gaps
+WHERE zipcode_a = zipcode_b AND days_between_issues <= 14
+AND month(license_expiry_date_a) = month(license_expiry_date_b)
+AND day(license_expiry_date_a) = day(license_expiry_date_b)
+AND year(license_expiry_date_b) > year(license_expiry_date_a);
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    RevisionCandidates = Table.SelectRows(Gaps, each [zipcode_a] <> null and [zipcode_a] = [zipcode_b] and [days_between_issues] <= 14 and Date.Month([license_expiry_date_a]) = Date.Month([license_expiry_date_b]) and Date.Day([license_expiry_date_a]) = Date.Day([license_expiry_date_b]) and Date.Year([license_expiry_date_b]) > Date.Year([license_expiry_date_a])),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 Keep a term-change link only when A has one possible replacement and B has one possible original record. This applies the competition check to term changes themselves, before ordinary renewals can introduce competing links.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: keep-unambiguous-license-term-changes
@@ -489,6 +1097,48 @@ accepted_term_changes |>
   summarise(term_change_pairs = n())
 ```
 
+###### Python
+
+```{python}
+#| label: py-keep-unambiguous-license-term-changes
+term_successors = possible_term_changes.groupby("source_row_id_a", as_index=False).agg(possible_replacements=("source_row_id_b", "size"))
+term_predecessors = possible_term_changes.groupby("source_row_id_b", as_index=False).agg(possible_originals=("source_row_id_a", "size"))
+accepted_term_changes = (
+    possible_term_changes.merge(term_successors, on="source_row_id_a")
+    .merge(term_predecessors, on="source_row_id_b")
+    .query("possible_replacements == 1 and possible_originals == 1")
+)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-keep-unambiguous-license-term-changes
+--| connection: con
+CREATE OR REPLACE TABLE term_change_competition AS
+SELECT *, count(*) OVER (PARTITION BY source_row_id_a) AS possible_replacements,
+          count(*) OVER (PARTITION BY source_row_id_b) AS possible_originals
+FROM possible_term_changes;
+
+CREATE OR REPLACE TABLE accepted_term_changes AS
+SELECT * FROM term_change_competition WHERE possible_replacements = 1 AND possible_originals = 1;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    RevisionSuccessors = Table.Group(RevisionCandidates, {"source_row_id_a"}, {{"successors", each Table.RowCount(_), Int64.Type}}),
+    RevisionPredecessors = Table.Group(RevisionCandidates, {"source_row_id_b"}, {{"predecessors", each Table.RowCount(_), Int64.Type}}),
+    RevisionsWithCounts = Table.Join(Table.Join(RevisionCandidates, "source_row_id_a", RevisionSuccessors, "source_row_id_a"), "source_row_id_b", RevisionPredecessors, "source_row_id_b"),
+    AcceptedRevisions = Table.Buffer(Table.SelectRows(RevisionsWithCounts, each [successors] = 1 and [predecessors] = 1)),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 In this snapshot, this finds 62 separate pairs. For SCOOPER, the December 19, 2023 license expires January 13, 2027; the January 1, 2024 license extends expiry to January 13, 2029. Retain the January 1 license for renewal matching. That leaves one candidate renewal of the older SCOOPER license instead of two competing candidates. ALMA has the same pattern with issues ten days apart.
 
 ```{r}
@@ -503,6 +1153,12 @@ accepted_term_changes |>
 
 Remove the replaced licenses from subsequent comparisons. Keep the term-change links so those source records can later receive the same dog group as their replacements. This does not discard their source correspondence.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: use-replacement-licenses-for-renewals
 replaced_license_rows <- accepted_term_changes$source_row_id_a
@@ -512,6 +1168,43 @@ license_date_gaps |>
          !source_row_id_b %in% replaced_license_rows) ->
   license_pairs_after_term_changes
 ```
+
+###### Python
+
+```{python}
+#| label: py-use-replacement-licenses-for-renewals
+replaced_license_rows = accepted_term_changes["source_row_id_a"]
+license_pairs_after_term_changes = license_date_gaps.loc[
+    ~license_date_gaps["source_row_id_a"].isin(replaced_license_rows)
+    & ~license_date_gaps["source_row_id_b"].isin(replaced_license_rows)
+]
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-use-replacement-licenses-for-renewals
+--| connection: con
+CREATE OR REPLACE TABLE license_pairs_after_term_changes AS
+SELECT * FROM license_date_gaps
+WHERE source_row_id_a NOT IN (SELECT source_row_id_a FROM accepted_term_changes)
+  AND source_row_id_b NOT IN (SELECT source_row_id_a FROM accepted_term_changes);
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Replaced = Table.SelectColumns(AcceptedRevisions, {"source_row_id_a"}),
+    RemainingA = Table.NestedJoin(Gaps, "source_row_id_a", Replaced, "source_row_id_a", "ExcludedA", JoinKind.LeftAnti),
+    RemainingB = Table.NestedJoin(RemainingA, "source_row_id_b", Replaced, "source_row_id_a", "ExcludedB", JoinKind.LeftAnti),
+    Remaining = Table.RemoveColumns(RemainingB, {"ExcludedA", "ExcludedB"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 ##### Draw the matching examples
 This display function reuses the same card layout for the focused examples and the final overview. It selects and draws the calculated decisions passed to it; it does not accept connections or change license groups.
@@ -608,6 +1301,12 @@ accepted_term_changes |>
 ##### Find other possible expiry corrections
 Accepted term revisions have already been handled. This separate rule considers other changed expiry dates: the same ZIP and issues at most five days apart. The expiry can shorten or lengthen. Name, sex, birth year and breed already match. B is already known to have been issued after A, so this window covers issues one through five days apart. These are candidates, not accepted connections yet.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: find-other-expiry-corrections
 correction_window_days <- 5
@@ -624,8 +1323,48 @@ possible_expiry_corrections |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-find-other-expiry-corrections
+correction_window_days = 5
+renewal_window_days = 30
+moving_window_days = 7
+possible_expiry_corrections = license_pairs_after_term_changes.query(
+    "zipcode_a == zipcode_b and days_between_issues <= @correction_window_days and license_expiry_date_b != license_expiry_date_a"
+).assign(link_reason="possible expiry correction")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-find-other-expiry-corrections
+--| connection: con
+CREATE OR REPLACE TABLE possible_expiry_corrections AS
+SELECT *, 'possible expiry correction' AS link_reason FROM license_pairs_after_term_changes
+WHERE zipcode_a = zipcode_b AND days_between_issues <= 5 AND license_expiry_date_b != license_expiry_date_a;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    SameZipCorrections = Table.SelectRows(Remaining, each [zipcode_a] <> null and [zipcode_a] = [zipcode_b] and [days_between_issues] <= 5 and [license_expiry_date_b] <> [license_expiry_date_a]),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Find renewals within the same ZIP
 Look for a later-issued license whose expiry extends beyond the earlier license, with an issue date within thirty days before or after the earlier expiry. A negative gap is overlap; a positive gap is time without an overlapping license. Small overlap can fit early renewal, so overlap alone is not a reason to exclude a pair.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: find-same-zip-renewals
@@ -645,8 +1384,45 @@ possible_same_zip_renewals |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-find-same-zip-renewals
+possible_same_zip_renewals = license_pairs_after_term_changes.query(
+    "zipcode_a == zipcode_b and license_expiry_date_b > license_expiry_date_a and -@renewal_window_days <= days_from_expiry <= @renewal_window_days"
+).assign(link_reason="renewal in same ZIP")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-find-same-zip-renewals
+--| connection: con
+CREATE OR REPLACE TABLE possible_same_zip_renewals AS
+SELECT *, 'renewal in same ZIP' AS link_reason FROM license_pairs_after_term_changes
+WHERE zipcode_a = zipcode_b AND license_expiry_date_b > license_expiry_date_a AND days_from_expiry BETWEEN -30 AND 30;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    SameZipRenewals = Table.SelectRows(Remaining, each [zipcode_a] <> null and [zipcode_a] = [zipcode_b] and Number.Abs([days_from_expiry]) <= 30 and [license_expiry_date_b] > [license_expiry_date_a]),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Resolve competing connections within a ZIP
 Bring together the two types of same-ZIP candidate. If a pair meets both rules, keep it once with the renewal explanation. Count connections leaving each A license (`possible_successors`), then connections arriving at each B license (`possible_predecessors`). Accept a pair only when each count is one. Multiple same-ZIP candidates remain unresolved; we do not pick the closest date.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: combine-same-zip-candidates
@@ -654,6 +1430,38 @@ bind_rows(possible_same_zip_renewals, possible_expiry_corrections) |>
   distinct(source_row_id_a, source_row_id_b, .keep_all = TRUE) ->
   same_zip_candidates
 ```
+
+###### Python
+
+```{python}
+#| label: py-combine-same-zip-candidates
+same_zip_candidates = pd.concat([possible_same_zip_renewals, possible_expiry_corrections], ignore_index=True).drop_duplicates(["source_row_id_a", "source_row_id_b"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-combine-same-zip-candidates
+--| connection: con
+-- A pair qualifying as both renewal and correction keeps the renewal explanation.
+CREATE OR REPLACE TABLE same_zip_candidates AS
+SELECT * FROM possible_same_zip_renewals
+UNION ALL
+SELECT c.* FROM possible_expiry_corrections c
+WHERE NOT EXISTS (SELECT 1 FROM possible_same_zip_renewals r WHERE c.source_row_id_a=r.source_row_id_a AND c.source_row_id_b=r.source_row_id_b);
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    SameZipCandidates = Table.Distinct(Table.Combine({SameZipRenewals, SameZipCorrections}), {"source_row_id_a", "source_row_id_b"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 ```{r}
 #| label: count-same-zip-successors
@@ -663,6 +1471,12 @@ same_zip_candidates |>
   ungroup() ->
   same_zip_successor_counts
 ```
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: review-same-zip-competition
@@ -684,6 +1498,48 @@ same_zip_links |>
   filter(link_accepted) ->
   accepted_same_zip_links
 ```
+
+###### Python
+
+```{python}
+#| label: py-review-same-zip-competition
+same_zip_successors = same_zip_candidates.groupby("source_row_id_a", as_index=False).agg(possible_successors=("source_row_id_b", "size"))
+same_zip_predecessors = same_zip_candidates.groupby("source_row_id_b", as_index=False).agg(possible_predecessors=("source_row_id_a", "size"))
+same_zip_reviewed = same_zip_candidates.merge(same_zip_successors, on="source_row_id_a").merge(same_zip_predecessors, on="source_row_id_b")
+same_zip_links = same_zip_reviewed.assign(link_accepted=(same_zip_reviewed["possible_successors"] == 1) & (same_zip_reviewed["possible_predecessors"] == 1))
+accepted_same_zip_links = same_zip_links.query("link_accepted")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-review-same-zip-competition
+--| connection: con
+CREATE OR REPLACE TABLE same_zip_competition AS
+SELECT *, count(*) OVER (PARTITION BY source_row_id_a) AS possible_successors,
+          count(*) OVER (PARTITION BY source_row_id_b) AS possible_predecessors FROM same_zip_candidates;
+
+CREATE OR REPLACE TABLE same_zip_links AS
+SELECT *, possible_successors=1 AND possible_predecessors=1 AS link_accepted FROM same_zip_competition;
+
+CREATE OR REPLACE TABLE accepted_same_zip_links AS
+SELECT * FROM same_zip_links WHERE link_accepted;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    SameSuccessors = Table.Group(SameZipCandidates, {"source_row_id_a"}, {{"successors", each Table.RowCount(_), Int64.Type}}),
+    SamePredecessors = Table.Group(SameZipCandidates, {"source_row_id_b"}, {{"predecessors", each Table.RowCount(_), Int64.Type}}),
+    SameReviewed = Table.Join(Table.Join(SameZipCandidates, "source_row_id_a", SameSuccessors, "source_row_id_a"), "source_row_id_b", SamePredecessors, "source_row_id_b"),
+    AcceptedSame = Table.Buffer(Table.SelectRows(SameReviewed, each [successors] = 1 and [predecessors] = 1)),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 ##### See the renewal and competition decisions
 SCOOPER has one accepted same-ZIP renewal. MORKIE has competing correction and renewal candidates; the three MORKIE connections remain unresolved. These figures follow the competition check so they show its actual outcomes.
@@ -707,6 +1563,12 @@ same_zip_links |>
 ##### Find renewals across different ZIPs
 A ZIP change is allowed. Use a narrower seven-day window around expiry and the same requirement for a later expiry date. Calculate these candidates separately so their evidence is visible.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: find-cross-zip-renewals
 moving_window_days <- 7
@@ -724,8 +1586,47 @@ possible_cross_zip_renewals |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-find-cross-zip-renewals
+possible_cross_zip_renewals = license_pairs_after_term_changes.query(
+    "zipcode_a != zipcode_b and license_expiry_date_b > license_expiry_date_a and -@moving_window_days <= days_from_expiry <= @moving_window_days"
+).assign(link_reason="renewal across ZIPs")
+# Missing ZIPs do not satisfy R's equality or inequality filters.
+possible_cross_zip_renewals = possible_cross_zip_renewals.dropna(subset=["zipcode_a", "zipcode_b"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-find-cross-zip-renewals
+--| connection: con
+CREATE OR REPLACE TABLE possible_cross_zip_renewals AS
+SELECT *, 'renewal across ZIPs' AS link_reason FROM license_pairs_after_term_changes
+WHERE zipcode_a != zipcode_b AND license_expiry_date_b > license_expiry_date_a AND days_from_expiry BETWEEN -7 AND 7;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    CrossCandidates = Table.SelectRows(Remaining, each [zipcode_a] <> null and [zipcode_b] <> null and [zipcode_a] <> [zipcode_b] and Number.Abs([days_from_expiry]) <= 7 and [license_expiry_date_b] > [license_expiry_date_a]),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Give accepted same-ZIP connections priority
 Do not replace an accepted same-ZIP connection with a cross-ZIP alternative. Check each direction separately: A must not already have an accepted successor, and B must not already have an accepted predecessor. A license may still have a predecessor and a successor, allowing several renewals to form a chain. These are matching assumptions; different recorded ZIPs do not prove a move.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: prioritize-same-zip-connections
@@ -748,6 +1649,45 @@ cross_zip_priority_review |>
   remaining_cross_zip_candidates
 ```
 
+###### Python
+
+```{python}
+#| label: py-prioritize-same-zip-connections
+cross_zip_priority_review = possible_cross_zip_renewals.assign(same_zip_connection_takes_priority=(
+    possible_cross_zip_renewals["source_row_id_a"].isin(accepted_same_zip_links["source_row_id_a"])
+    | possible_cross_zip_renewals["source_row_id_b"].isin(accepted_same_zip_links["source_row_id_b"])
+))
+remaining_cross_zip_candidates = cross_zip_priority_review.query("not same_zip_connection_takes_priority")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-prioritize-same-zip-connections
+--| connection: con
+CREATE OR REPLACE TABLE cross_zip_priority_review AS
+SELECT *, source_row_id_a IN (SELECT source_row_id_a FROM accepted_same_zip_links)
+       OR source_row_id_b IN (SELECT source_row_id_b FROM accepted_same_zip_links) AS same_zip_connection_takes_priority
+FROM possible_cross_zip_renewals;
+
+CREATE OR REPLACE TABLE remaining_cross_zip_candidates AS
+SELECT * FROM cross_zip_priority_review WHERE NOT same_zip_connection_takes_priority;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    CrossWithoutSameA = Table.NestedJoin(CrossCandidates, "source_row_id_a", AcceptedSame, "source_row_id_a", "SameA", JoinKind.LeftAnti),
+    CrossWithoutSameB = Table.NestedJoin(CrossWithoutSameA, "source_row_id_b", AcceptedSame, "source_row_id_b", "SameB", JoinKind.LeftAnti),
+    CrossRemaining = Table.RemoveColumns(CrossWithoutSameB, {"SameA", "SameB"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Resolve competing cross-ZIP connections
 Apply the same one-connection-in-each-direction test to the remaining cross-ZIP candidates. A cross-ZIP candidate is not accepted merely because it survived the priority step.
 
@@ -759,6 +1699,12 @@ remaining_cross_zip_candidates |>
   ungroup() ->
   cross_zip_successor_counts
 ```
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: review-cross-zip-competition
@@ -777,8 +1723,52 @@ cross_zip_links |>
   count(link_accepted, name = "candidate_pairs")
 ```
 
+###### Python
+
+```{python}
+#| label: py-review-cross-zip-competition
+cross_zip_successors = remaining_cross_zip_candidates.groupby("source_row_id_a", as_index=False).agg(possible_successors=("source_row_id_b", "size"))
+cross_zip_predecessors = remaining_cross_zip_candidates.groupby("source_row_id_b", as_index=False).agg(possible_predecessors=("source_row_id_a", "size"))
+cross_zip_reviewed = remaining_cross_zip_candidates.merge(cross_zip_successors, on="source_row_id_a").merge(cross_zip_predecessors, on="source_row_id_b")
+cross_zip_links = cross_zip_reviewed.assign(link_accepted=(cross_zip_reviewed["possible_successors"] == 1) & (cross_zip_reviewed["possible_predecessors"] == 1))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-review-cross-zip-competition
+--| connection: con
+CREATE OR REPLACE TABLE cross_zip_competition AS
+SELECT *, count(*) OVER (PARTITION BY source_row_id_a) AS possible_successors,
+          count(*) OVER (PARTITION BY source_row_id_b) AS possible_predecessors FROM remaining_cross_zip_candidates;
+
+CREATE OR REPLACE TABLE cross_zip_links AS
+SELECT *, possible_successors=1 AND possible_predecessors=1 AS link_accepted FROM cross_zip_competition;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    CrossSuccessors = Table.Group(CrossRemaining, {"source_row_id_a"}, {{"successors", each Table.RowCount(_), Int64.Type}}),
+    CrossPredecessors = Table.Group(CrossRemaining, {"source_row_id_b"}, {{"predecessors", each Table.RowCount(_), Int64.Type}}),
+    CrossReviewed = Table.Join(Table.Join(CrossRemaining, "source_row_id_a", CrossSuccessors, "source_row_id_a"), "source_row_id_b", CrossPredecessors, "source_row_id_b"),
+    AcceptedCross = Table.SelectRows(CrossReviewed, each [successors] = 1 and [predecessors] = 1),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Collect accepted connections before grouping dogs
 Keep a record of every candidate's outcome, including cross-ZIP alternatives set aside for accepted same-ZIP connections. Grouping starts only after these decisions; it does not choose which licenses match.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: collect-license-link-decisions
@@ -800,6 +1790,38 @@ accepted_license_links |>
   count(link_reason, name = "accepted_pairs")
 ```
 
+###### Python
+
+```{python}
+#| label: py-collect-license-link-decisions
+cross_zip_links_set_aside = cross_zip_priority_review.query("same_zip_connection_takes_priority").assign(link_accepted=False)
+license_links = pd.concat([same_zip_links, cross_zip_links, cross_zip_links_set_aside], ignore_index=True)
+accepted_license_links = license_links.query("link_accepted").sort_values(["license_issue_date_b", "source_row_id_b"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-collect-license-link-decisions
+--| connection: con
+CREATE OR REPLACE TABLE accepted_license_links AS
+SELECT source_row_id_a, source_row_id_b, link_reason, link_accepted, NULL::BOOLEAN AS same_zip_connection_takes_priority FROM same_zip_links WHERE link_accepted
+UNION ALL
+SELECT source_row_id_a, source_row_id_b, link_reason, link_accepted, same_zip_connection_takes_priority FROM cross_zip_links WHERE link_accepted;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    AcceptedLinks = Table.Combine({AcceptedSame, AcceptedCross}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 The [sensitivity appendix](appendices/license-consolidation-sensitivity.qmd) compares other windows and the alternative without ZIP priority. Unaccepted links remain available for inspection. They are not proof of different dogs.
 
 ##### See ZIP priority and an accepted cross-ZIP renewal
@@ -819,6 +1841,12 @@ The matching decisions are complete. The following table updates only collect co
 ##### Record where each license gets its group
 For an accepted renewal or five-day expiry correction, license B receives license A’s group. For a fourteen-day term revision, the replaced license A receives its replacement B’s group. Keep both instructions in a table: `source_row_id` is the license receiving the group; `group_source_row` identifies the license supplying it. These are source-record numbers, not ZIP codes.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: record-license-group-assignments
 accepted_license_links |>
@@ -835,6 +1863,40 @@ bind_rows(continuation_assignments, replacement_assignments) ->
   group_assignments
 ```
 
+###### Python
+
+```{python}
+#| label: py-record-license-group-assignments
+continuation_assignments = accepted_license_links[["source_row_id_a", "source_row_id_b"]].rename(columns={"source_row_id_a": "group_source_row", "source_row_id_b": "source_row_id"})
+replacement_assignments = accepted_term_changes[["source_row_id_b", "source_row_id_a"]].rename(columns={"source_row_id_b": "group_source_row", "source_row_id_a": "source_row_id"})
+group_assignments = pd.concat([continuation_assignments, replacement_assignments], ignore_index=True)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-record-license-group-assignments
+--| connection: con
+CREATE OR REPLACE TABLE group_assignments AS
+SELECT source_row_id_a AS group_source_row, source_row_id_b AS source_row_id FROM accepted_license_links
+UNION ALL
+SELECT source_row_id_b AS group_source_row, source_row_id_a AS source_row_id FROM accepted_term_changes;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    ContinuationAssignments = Table.RenameColumns(Table.SelectColumns(AcceptedLinks, {"source_row_id_a", "source_row_id_b"}), {{"source_row_id_a", "group_source_row"}, {"source_row_id_b", "source_row_id"}}),
+    RevisionAssignments = Table.RenameColumns(Table.SelectColumns(AcceptedRevisions, {"source_row_id_b", "source_row_id_a"}), {{"source_row_id_b", "group_source_row"}, {"source_row_id_a", "source_row_id"}}),
+    Assignments = Table.Buffer(Table.Combine({ContinuationAssignments, RevisionAssignments})),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 `bind_rows()` stacks the two sets of instructions. Follow SCOOPER’s three source records in the displays below: the revised renewal 54311 takes the original license 5954’s group, and the replaced renewal 52219 takes 54311’s group.
 
 ```{r}
@@ -848,6 +1910,12 @@ group_assignments |>
 ##### Start with one group per license
 Initially each license’s group is its own source-row number. The number is a bookkeeping label for an estimated dog, not a verified dog identifier.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: start-license-groups
 licenses_unique |>
@@ -858,6 +1926,35 @@ licenses_unique |>
 license_groups_table |>
   filter(source_row_id %in% scooper_source_rows)
 ```
+
+###### Python
+
+```{python}
+#| label: py-start-license-groups
+license_groups_table = licenses_unique[["source_row_id"]].assign(license_group=licenses_unique["source_row_id"])
+changed_records = len(license_groups_table)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-start-license-groups
+--| connection: con
+-- SQL combines this operation with the next named transformation.
+SELECT count(*) AS records FROM licenses_unique;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    InitialGroups = Table.AddColumn(Table.SelectColumns(DistinctLicenses, {"source_row_id"}), "license_group", each [source_row_id], Int64.Type),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 ##### Look up the proposed groups
 Look up the current group of the license supplying each assignment. The left join keeps every assignment and matches its `group_source_row` against the group table’s `source_row_id`.
@@ -910,6 +2007,12 @@ groups_reviewed |>
 ##### Repeat until the groups stop changing
 One round moves group numbers one connection along. SCOOPER’s revised renewal receives group 5954 in the first round, but its replaced renewal needs a second round to receive that group. Repeat the same lookups and updates until no assignments change. `while` means “repeat this block while the condition is true.” The loop is an additional programming construct; the transformations inside are the table operations shown above.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: repeat-license-group-updates
 while (changed_records > 0) {
@@ -941,6 +2044,61 @@ while (changed_records > 0) {
 license_groups_table |>
   filter(source_row_id %in% scooper_source_rows)
 ```
+
+###### Python
+
+```{python}
+#| label: py-repeat-license-group-updates
+while changed_records > 0:
+    group_lookup = license_groups_table.rename(columns={"source_row_id": "group_source_row", "license_group": "proposed_group"})
+    group_updates = group_assignments.merge(group_lookup, on="group_source_row", how="left", validate="many_to_one")
+    groups_reviewed = license_groups_table.merge(group_updates[["source_row_id", "proposed_group"]], on="source_row_id", how="left", validate="one_to_one")
+    groups_reviewed = groups_reviewed.assign(next_group=groups_reviewed["proposed_group"].fillna(groups_reviewed["license_group"]).astype("int64"))
+    changed_records = (groups_reviewed["next_group"] != groups_reviewed["license_group"]).sum()
+    license_groups_table = groups_reviewed[["source_row_id", "next_group"]].rename(columns={"next_group": "license_group"})
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-repeat-license-group-updates
+--| connection: con
+-- A recursive query repeats a join: start at licenses with no incoming assignment,
+-- then pass that root group number to every license that receives an assignment from it.
+CREATE OR REPLACE TABLE license_groups_table AS
+WITH RECURSIVE group_rounds AS (
+  SELECT source_row_id, source_row_id AS license_group FROM licenses_unique
+  WHERE source_row_id NOT IN (SELECT source_row_id FROM group_assignments)
+  UNION ALL
+  SELECT assignment.source_row_id, previous.license_group
+  FROM group_rounds previous JOIN group_assignments assignment
+  ON assignment.group_source_row = previous.source_row_id
+)
+SELECT * FROM group_rounds;
+```
+
+###### Excel
+
+`List.Generate` repeats the table joins until no group assignments change. This is an M extension beyond ordinary menu operations; it collects accepted connections and makes no new identity decisions.
+
+```powerquery
+    // Repeat table joins until assignments stop changing. This only collects already accepted connections.
+    UpdateGroups = (Groups as table) as record => let
+        Lookup = Table.NestedJoin(Assignments, "group_source_row", Groups, "source_row_id", "Lookup", JoinKind.LeftOuter),
+        Updates = Table.ExpandTableColumn(Lookup, "Lookup", {"license_group"}, {"proposed_group"}),
+        Review = Table.NestedJoin(Groups, "source_row_id", Updates, "source_row_id", "Update", JoinKind.LeftOuter),
+        Expanded = Table.ExpandTableColumn(Review, "Update", {"proposed_group"}),
+        Next = Table.AddColumn(Expanded, "next_group", each if [proposed_group] = null then [license_group] else [proposed_group], Int64.Type),
+        Changed = Table.RowCount(Table.SelectRows(Next, each [next_group] <> [license_group])),
+        Result = Table.Buffer(Table.RenameColumns(Table.SelectColumns(Next, {"source_row_id", "next_group"}), {{"next_group", "license_group"}}))
+    in [Groups=Result, Changed=Changed],
+    Rounds = List.Generate(() => [Groups=InitialGroups, Changed=1], each [Changed] > 0, each UpdateGroups([Groups])),
+    FinalGroups = UpdateGroups(List.Last(Rounds)[Groups])[Groups],
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 ##### Inspect SCOOPER’s source records
 These recorded dates and ZIPs identify the three licenses shown in the group-update diagram below.
@@ -1016,6 +2174,12 @@ In the first round, 54311 receives group 5954, while 52219 receives 54311’s st
 
 Attach the completed group table to the original distinct licenses. This includes replaced licenses, so we can recover their recorded fields and trace every source record without returning them to renewal matching.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: attach-license-groups
 licenses_unique |>
@@ -1023,10 +2187,44 @@ licenses_unique |>
   licenses_grouped
 ```
 
+###### Python
+
+```{python}
+#| label: py-attach-license-groups
+licenses_grouped = licenses_unique.merge(license_groups_table, on="source_row_id", how="left", validate="one_to_one")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-attach-license-groups
+--| connection: con
+CREATE OR REPLACE TABLE licenses_grouped AS
+SELECT * FROM licenses_unique LEFT JOIN license_groups_table USING (source_row_id);
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Grouped = Table.Join(DistinctLicenses, "source_row_id", FinalGroups, "source_row_id"),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Keep the earliest observed license in each group
 Use the earliest observed license to supply the dog’s ZIP and other recorded fields. We are interested in location around naming, so the earliest available location is a more relevant proxy than the most recent one. It is not necessarily the dog’s first license or where it was named: this single extract can omit earlier records, and ownership may have changed. Neighborhood income also does not establish the owner’s income.
 
 Term-change matching still uses the revised license’s dates. Once the group is established, this selection considers all its source licenses, including the replaced records. In this snapshot there are no tied earliest issue dates among the distinct licenses in a group. Unlinked licenses remain separate estimates; mistaken merges and missed renewals remain possible.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: estimate-individual-dogs
@@ -1036,6 +2234,35 @@ licenses_grouped |>
   ungroup() ->
   dogs_consolidated
 ```
+
+###### Python
+
+```{python}
+#| label: py-estimate-individual-dogs
+dogs_consolidated = licenses_grouped.sort_values(["license_issue_date", "source_row_id"]).drop_duplicates("license_group")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-estimate-individual-dogs
+--| connection: con
+CREATE OR REPLACE TABLE licenses_in_group_order AS
+SELECT *, row_number() OVER (PARTITION BY license_group ORDER BY license_issue_date, source_row_id) AS record_position
+FROM licenses_grouped;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Earliest = Table.Distinct(Table.Buffer(Table.Sort(Grouped, {{"license_issue_date", Order.Ascending}, {"source_row_id", Order.Ascending}})), {"license_group"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 For SCOOPER, this selects source row 5954, issued in 2021. The later records remain in its group, but do not supply the final ZIP or other retained fields.
 
@@ -1047,6 +2274,12 @@ dogs_consolidated |>
 ```
 
 Keep a separate in-memory correspondence table so every eligible source license, including repeated copies, can be traced to its assigned group:
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: record-license-membership
@@ -1062,6 +2295,44 @@ licenses_with_matching_names |>
   select(source_row_id, license_group) ->
   license_membership
 ```
+
+###### Python
+
+```{python}
+#| label: py-record-license-membership
+unique_license_groups = licenses_grouped[license_columns + ["license_group"]]
+license_membership = licenses_with_matching_names.merge(unique_license_groups, on=license_columns, how="left", validate="many_to_one")[["source_row_id", "license_group"]]
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-record-license-membership
+--| connection: con
+CREATE OR REPLACE TABLE license_membership AS
+SELECT original.source_row_id, grouped.license_group
+FROM licenses_with_matching_names original LEFT JOIN licenses_grouped grouped
+ON original.name IS NOT DISTINCT FROM grouped.name
+AND original.sex IS NOT DISTINCT FROM grouped.sex
+AND original.birth_year IS NOT DISTINCT FROM grouped.birth_year
+AND original.breed IS NOT DISTINCT FROM grouped.breed
+AND original.zipcode IS NOT DISTINCT FROM grouped.zipcode
+AND original.license_issue_date IS NOT DISTINCT FROM grouped.license_issue_date
+AND original.license_expiry_date IS NOT DISTINCT FROM grouped.license_expiry_date;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Correspondence = Table.NestedJoin(Formatted, LicenseFields, Grouped, LicenseFields, "Group", JoinKind.LeftOuter),
+    Membership = Table.SelectColumns(Table.ExpandTableColumn(Correspondence, "Group", {"license_group"}), {"source_row_id", "license_group"})
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 The left join preserves every eligible source row. Its matching fields identify the unique prepared license created above. Group numbers and decision fields stay out of `dogs_prepared`; no CSV is written.
 
@@ -1084,6 +2355,12 @@ bind_rows(term_change_display_decisions, license_links) |>
 
 Keep name and ZIP for matching, and sex, birth year and breed for possible further comparisons. The source row number links each dog to its recorded values. Leave the extract year, license dates and report fields out of this analysis table.
 
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: select-dog-fields
 dogs_consolidated |>
@@ -1093,6 +2370,34 @@ dogs_consolidated |>
 dogs_prepared |>
   preview()
 ```
+
+###### Python
+
+```{python}
+#| label: py-select-dog-fields
+dogs_prepared = dogs_consolidated[["source_row_id", "name", "sex", "birth_year", "breed", "zipcode"]]
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-select-dog-fields
+--| connection: con
+CREATE OR REPLACE TABLE dogs_prepared AS
+SELECT source_row_id, name, sex, birth_year, breed, zipcode FROM licenses_in_group_order WHERE record_position=1;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Prepared = Table.SelectColumns(Earliest, {"source_row_id", "name", "sex", "birth_year", "breed", "zipcode"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Cleaning summary
 

@@ -25,7 +25,7 @@ The discussion of baby names in *Freakonomics* prompted us to ask whether dog na
 
 Do dogs in different-income New York City neighborhoods have different names? We also want to compare those names with names given to babies in different decades. The wrangling involves preparing license records, combining annual baby-name files and relating postal ZIP codes to Census income areas. Area income describes a neighborhood, not an individual dog owner's income.
 
-This draft runs dog–baby preparation and the proposed ZIP-to-income preparation in R, then attaches income, reports coverage and selects NYC dogs with ordinary or capped income estimates. The income preparation is a review proposal derived from Shweta’s contribution; its inclusion here does not imply shared acceptance. The comparisons cover historical top-100 name matches, overall SSA recognition, average baby-name years, peak-count and highest-ranked decades, and an equal-dog-weighted income trend. The R analysis is ready for collaborator review; Python pandas, DuckDB SQL and Excel Power Query implementations remain unfinished.
+This draft runs dog–baby preparation and the proposed ZIP-to-income preparation in R, then attaches income, reports coverage and selects NYC dogs with ordinary or capped income estimates. The income preparation is a review proposal derived from Shweta’s contribution; its inclusion here does not imply shared acceptance. The comparisons cover historical top-100 name matches, overall SSA recognition, average baby-name years, peak-count and highest-ranked decades, and an equal-dog-weighted income trend. The R analysis is ready for collaborator review. Python pandas and DuckDB SQL reproduce the checked preparation and analysis outputs. Excel Power Query translations are provided alongside them; native workbook verification is still in progress.
 
 <!-- Report structure adapted from https://howisonlab.github.io/datawrangling/current/project_examples/final_project_template.html. -->
 
@@ -63,7 +63,7 @@ The workbook maps postal ZIP identifiers to Census areas. These identifiers are 
 The first array supplies column names rather than an observation. Estimates and margins of error arrive as text; preparation converts the amounts and interprets special values while preserving area identifiers as text.
 
 # Workflow
-The R preparation sections below execute once, in order, using in-memory tables. Each section shows the code and its output. Python pandas, DuckDB SQL and Excel Power Query implementations remain to be written. As those are added, organize equivalent operations into step-level tabs following the [course template](https://howisonlab.github.io/datawrangling/current/project_examples/final_project_template.html).
+The workflow proceeds in order, with equivalent operations in R, Python, SQL and Excel tabs. R, Python and SQL execute during rendering; Excel tabs show the Power Query steps used in the workbook. Explanatory charts use the R results. The step-level organization follows the [course template](https://howisonlab.github.io/datawrangling/current/project_examples/final_project_template.html).
 
 <!-- Equivalent framework tabs belong at each transformation step when their implementations are available. Remaining work is tracked in docs/active-spikes/shared-final-analysis.todo.md. -->
 
@@ -79,6 +79,12 @@ The R preparation sections below execute once, in order, using in-memory tables.
 Each dog has a recorded ZIP. The income preparation supplies one lookup row per ZIP, including its Census area, income estimate and status. A left join keeps every dog and adds the matching lookup fields. The dog’s name and baby-name measures do not participate in this join and remain unchanged.
 
 The lookup uses `zipcode` as its key. Several ZIPs can share a ZCTA and its income, but each ZIP occurs once. No ZIP padding, geographic exclusions or income filtering happen here.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: attach-income-to-dogs
 dogs_with_baby_name_measures |>
@@ -90,8 +96,48 @@ dogs_with_income |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-attach-income-to-dogs
+import pandas as pd
+import statsmodels.formula.api as smf
+
+dogs_with_income = dogs_with_baby_name_measures.merge(zip_income, on="zipcode", how="left", validate="many_to_one")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-attach-income-to-dogs
+--| connection: con
+CREATE OR REPLACE TABLE dogs_with_income AS
+SELECT * FROM dogs_with_baby_name_measures LEFT JOIN zip_income USING (zipcode);
+
+SELECT * FROM dogs_with_income LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    IncomeLookup = Table.NestedJoin(dogs_with_baby_name_measures, "zipcode", zip_income, "zipcode", "Income", JoinKind.LeftOuter),
+    Joined = Table.ExpandTableColumn(IncomeLookup, "Income", List.RemoveItems(Table.ColumnNames(zip_income), {"zipcode"})),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Describe which dogs have a geographic match
 For this report, distinguish an unmatched ZIP from a ZIP outside the NYC selection rule. The lookup’s `in_nyc` value is TRUE or FALSE for every ZIP it contains. A missing value after this join therefore indicates that the dog’s ZIP was absent from the lookup.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: describe-dog-geographic-coverage
 dogs_with_income |>
@@ -103,8 +149,46 @@ dogs_with_income |>
   dogs_for_coverage_report
 ```
 
+###### Python
+
+```{python}
+#| label: py-describe-dog-geographic-coverage
+dogs_for_coverage_report = dogs_with_income.assign(geographic_coverage="Outside NYC rule")
+dogs_for_coverage_report.loc[dogs_for_coverage_report["in_nyc"].eq(True), "geographic_coverage"] = "Selected by NYC rule"
+dogs_for_coverage_report.loc[dogs_for_coverage_report["in_nyc"].isna(), "geographic_coverage"] = "ZIP absent from lookup"
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-describe-dog-geographic-coverage
+--| connection: con
+CREATE OR REPLACE TABLE dogs_for_coverage_report AS
+SELECT *, CASE WHEN in_nyc IS NULL THEN 'ZIP absent from lookup' WHEN in_nyc THEN 'Selected by NYC rule' ELSE 'Outside NYC rule' END AS geographic_coverage FROM dogs_with_income;
+
+SELECT * FROM dogs_for_coverage_report LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    WithCoverage = Table.AddColumn(Joined, "geographic_coverage", each if [in_nyc] = null then "ZIP absent from lookup" else if [in_nyc] then "Selected by NYC rule" else "Outside NYC rule", type text),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Count geographic matches and income availability
 Count dogs, not ZIPs or Census areas. Keep capped estimates separate from unavailable estimates: both have missing numeric income, but their status records different information. A missing `income_status` means no Census status was attached; it is different from a matched Census row explicitly marked “no estimate.” All categories remain in `dogs_with_income`.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: summarize-dog-income-coverage
 dogs_for_coverage_report |>
@@ -115,6 +199,36 @@ dogs_for_coverage_report |>
 
 dog_income_coverage
 ```
+
+###### Python
+
+```{python}
+#| label: py-summarize-dog-income-coverage
+dog_income_coverage = dogs_for_coverage_report.groupby(["geographic_coverage", "income_status"], dropna=False, as_index=False).agg(estimated_dogs=("source_row_id", "size"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-summarize-dog-income-coverage
+--| connection: con
+CREATE OR REPLACE TABLE dog_income_coverage AS
+SELECT geographic_coverage, income_status, count(*) AS estimated_dogs FROM dogs_for_coverage_report GROUP BY geographic_coverage, income_status;
+
+SELECT * FROM dog_income_coverage LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Coverage = Table.Group(WithCoverage, {"geographic_coverage", "income_status"}, {{"estimated_dogs", each Table.RowCount(_), Int64.Type}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Inspect examples from each coverage category
 Show two source licenses per category so the summary can be connected back to actual records. This display does not remove rows from the prepared table. ZIPs remain as recorded on the earliest observed license selected for each estimated dog.
@@ -132,6 +246,12 @@ dogs_for_coverage_report |>
 For the income-band comparison, retain dogs selected by the NYC rule with ordinary or capped estimates. Exclude dogs outside that rule, ZIPs absent from the saved lookup, and selected NYC dogs without an income estimate. Capped income stays missing numerically, with its “$250,000 or more” status preserved; it must not be treated as an exact amount.
 
 This preview summarizes the coverage table without filtering the dog table. Percentages use all prepared dogs as the denominator. They show the size of each exclusion, not how much the resulting comparison would change: even a small excluded group could have different naming patterns.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: preview-income-comparison-selection
 dog_income_coverage |>
@@ -151,16 +271,98 @@ income_comparison_selection |>
   mutate(percent_of_prepared_dogs = 100 * estimated_dogs / sum(estimated_dogs))
 ```
 
+###### Python
+
+```{python}
+#| label: py-preview-income-comparison-selection
+coverage_treatments = dog_income_coverage.assign(comparison_treatment="Exclude: income unavailable")
+coverage_treatments.loc[coverage_treatments["income_status"].eq("estimate"), "comparison_treatment"] = "Retain: ordinary estimate"
+coverage_treatments.loc[coverage_treatments["income_status"].eq("$250,000 or more"), "comparison_treatment"] = "Retain: capped estimate"
+coverage_treatments.loc[coverage_treatments["geographic_coverage"].eq("Outside NYC rule"), "comparison_treatment"] = "Exclude: outside NYC rule"
+coverage_treatments.loc[coverage_treatments["geographic_coverage"].eq("ZIP absent from lookup"), "comparison_treatment"] = "Exclude: unmatched ZIP"
+income_comparison_selection = coverage_treatments.groupby("comparison_treatment", as_index=False).agg(estimated_dogs=("estimated_dogs", "sum"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-preview-income-comparison-selection
+--| connection: con
+CREATE OR REPLACE TABLE coverage_treatments AS
+SELECT *, CASE WHEN geographic_coverage='ZIP absent from lookup' THEN 'Exclude: unmatched ZIP'
+ WHEN geographic_coverage='Outside NYC rule' THEN 'Exclude: outside NYC rule'
+ WHEN income_status='estimate' THEN 'Retain: ordinary estimate'
+ WHEN income_status='$250,000 or more' THEN 'Retain: capped estimate' ELSE 'Exclude: income unavailable' END AS comparison_treatment
+FROM dog_income_coverage;
+
+CREATE OR REPLACE TABLE income_comparison_selection AS
+SELECT comparison_treatment, sum(estimated_dogs) AS estimated_dogs FROM coverage_treatments GROUP BY comparison_treatment;
+
+SELECT * FROM income_comparison_selection LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Treatments = Table.AddColumn(Coverage, "comparison_treatment", each if [geographic_coverage] = "ZIP absent from lookup" then "Exclude: unmatched ZIP" else if [geographic_coverage] = "Outside NYC rule" then "Exclude: outside NYC rule" else if [income_status] = "estimate" then "Retain: ordinary estimate" else if [income_status] = "$250,000 or more" then "Retain: capped estimate" else "Exclude: income unavailable", type text),
+    Selection = Table.Group(Treatments, {"comparison_treatment"}, {{"estimated_dogs", each List.Sum([estimated_dogs]), Int64.Type}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 The temporary inspection of unmatched ZIPs found that restoring leading zeros recovered no additional ZIPs selected by the NYC rule. Other values remained unmatched in the saved crosswalk; this does not establish that every such ZIP is invalid. No bespoke ZIP corrections are applied.
 
 #### Keep the NYC income-comparison population
 Apply the exclusions after the coverage preview so every excluded category remains visible. First keep dogs selected by the NYC rule. Then retain ordinary and capped estimates using their status, rather than dropping all missing numeric incomes. This preserves capped-income dogs and their highest-band assignment from income preparation. The full joined table remains available separately.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: select-nyc-dogs-for-comparison
 dogs_with_income |>
   filter(in_nyc) ->
   dogs_in_nyc
 ```
+
+###### Python
+
+```{python}
+#| label: py-select-nyc-dogs-for-comparison
+dogs_in_nyc = dogs_with_income.loc[dogs_with_income["in_nyc"].eq(True)]
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-select-nyc-dogs-for-comparison
+--| connection: con
+SELECT * FROM dogs_with_income WHERE in_nyc LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Selected = Table.Buffer(Table.SelectRows(Joined, each [in_nyc] = true and List.Contains({"estimate", "$250,000 or more"}, [income_status]))),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: select-dogs-with-income-information
@@ -172,6 +374,36 @@ dogs_for_income_comparison |>
   select(source_row_id, name, zipcode, zcta, income, income_status, income_group) |>
   preview()
 ```
+
+###### Python
+
+```{python}
+#| label: py-select-dogs-with-income-information
+dogs_for_income_comparison = dogs_in_nyc.loc[dogs_in_nyc["income_status"].isin(["estimate", "$250,000 or more"])]
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-select-dogs-with-income-information
+--| connection: con
+CREATE OR REPLACE TABLE dogs_for_income_comparison AS
+SELECT * FROM dogs_with_income WHERE in_nyc AND income_status IN ('estimate','$250,000 or more');
+
+SELECT * FROM dogs_for_income_comparison LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Selected = Table.Buffer(Table.SelectRows(Joined, each [in_nyc] = true and List.Contains({"estimate", "$250,000 or more"}, [income_status]))),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Preview the income groups
 Count dogs and distinct Census areas in each band. Several postal ZIPs can share one area, so count ZCTAs rather than ZIPs for the area total. These are population counts, not a comparison of name patterns.
@@ -192,6 +424,12 @@ dogs_for_income_comparison |>
 
 #### Count every dog in each income band
 These totals supply the denominators for both comparisons. Count before expanding the decade lists: each estimated dog contributes once, including dogs without an SSA name match.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: count-income-band-dogs
 dogs_for_income_comparison |>
@@ -201,8 +439,44 @@ dogs_for_income_comparison |>
 income_group_dog_counts
 ```
 
+###### Python
+
+```{python}
+#| label: py-count-income-band-dogs
+income_group_dog_counts = dogs_for_income_comparison.groupby("income_group", as_index=False).agg(dogs_in_income_group=("source_row_id", "size"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-count-income-band-dogs
+--| connection: con
+CREATE OR REPLACE TABLE income_group_dog_counts AS
+SELECT income_group, count(*) AS dogs_in_income_group FROM dogs_for_income_comparison GROUP BY income_group;
+
+SELECT * FROM income_group_dog_counts LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    DogCounts = Table.Group(Selected, {"income_group"}, {{"dogs_in_income_group", each Table.RowCount(_), Int64.Type}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Count matches to each decade's top 100
 For this calculation, keep the dog identifier, income band and top-100 decade list. `unnest()` makes one row per dog and matching decade. A dog can contribute to several decades, but only once within each decade. Empty lists produce no match rows; those dogs still belong to the denominator counted above.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: expand-dog-top100-decades
 dogs_for_income_comparison |>
@@ -215,6 +489,45 @@ dog_decade_matches |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-expand-dog-top100-decades
+# Drop missing exploded rows: they supply no decade match but remain in the denominator.
+dog_decade_matches = dogs_for_income_comparison[["source_row_id", "income_group", "top100_decades"]].explode("top100_decades").dropna(subset=["top100_decades"]).rename(columns={"top100_decades": "decade"})
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-expand-dog-top100-decades
+--| connection: con
+CREATE OR REPLACE TABLE dog_decade_matches AS
+SELECT source_row_id, income_group, unnest(top100_decades) AS decade FROM dogs_for_income_comparison;
+
+SELECT * FROM dog_decade_matches LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Top100Lists = Table.SelectColumns(Selected, {"source_row_id", "income_group", "top100_decades"}),
+    Top100Present = Table.SelectRows(Top100Lists, each [top100_decades] <> null),
+    Top100Expanded = Table.RenameColumns(Table.ExpandListColumn(Top100Present, "top100_decades"), {{"top100_decades", "decade"}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: count-dog-top100-decades
 dog_decade_matches |>
@@ -222,8 +535,44 @@ dog_decade_matches |>
   income_group_decade_counts
 ```
 
+###### Python
+
+```{python}
+#| label: py-count-dog-top100-decades
+income_group_decade_counts = dog_decade_matches.groupby(["income_group", "decade"], as_index=False).agg(dogs_with_top100_name=("source_row_id", "size"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-count-dog-top100-decades
+--| connection: con
+CREATE OR REPLACE TABLE income_group_decade_counts AS
+SELECT income_group, decade, count(*) AS dogs_with_top100_name FROM dog_decade_matches GROUP BY income_group, decade;
+
+SELECT * FROM income_group_decade_counts LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Top100Counts = Table.Group(Top100Expanded, {"income_group", "decade"}, {{"dogs_with_top100_name", each Table.RowCount(_), Int64.Type}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Calculate each decade's share of dogs
 Attach the total for the matching income band. This left join supplies one denominator per band without changing the decade counts. Divide matching dogs by all dogs in that band. The percentages across decades need not sum to 100%, because names can qualify in more than one decade.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: calculate-income-decade-shares
 income_group_decade_counts |>
@@ -234,6 +583,39 @@ income_group_decade_counts |>
 income_group_decade_shares |>
   preview()
 ```
+
+###### Python
+
+```{python}
+#| label: py-calculate-income-decade-shares
+income_group_decade_totals = income_group_decade_counts.merge(income_group_dog_counts, on="income_group", validate="many_to_one")
+income_group_decade_shares = income_group_decade_totals.assign(share_with_top100_name=income_group_decade_totals["dogs_with_top100_name"] / income_group_decade_totals["dogs_in_income_group"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-calculate-income-decade-shares
+--| connection: con
+CREATE OR REPLACE TABLE income_group_decade_shares AS
+SELECT *, dogs_with_top100_name::DOUBLE / dogs_in_income_group AS share_with_top100_name
+FROM income_group_decade_counts LEFT JOIN income_group_dog_counts USING (income_group);
+
+SELECT * FROM income_group_decade_shares LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Top100Totals = Table.Join(Top100Counts, "income_group", DogCounts, "income_group"),
+    Top100Shares = Table.AddColumn(Top100Totals, "share_with_top100_name", each [dogs_with_top100_name] / [dogs_in_income_group], type number),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Set consistent income-band labels and colors
 Use the same order and colors in both charts. A factor records the intended low-to-high order rather than sorting the text labels alphabetically. The legend includes each band's dog count; those counts apply to both charts.
@@ -296,6 +678,12 @@ income_decade_plot
 
 #### Count overall SSA name recognition separately
 Count TRUE recognition answers with `sum()`, then divide by all dogs in the band. Recognition means a name appears anywhere in the selected published SSA records, not necessarily in a top-100 list. Absence from those records does not establish that nobody has received the name.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: summarize-income-name-recognition
 dogs_for_income_comparison |>
@@ -313,6 +701,42 @@ income_group_recognition_counts |>
 
 income_group_recognition_shares
 ```
+
+###### Python
+
+```{python}
+#| label: py-summarize-income-name-recognition
+income_group_recognition_counts = dogs_for_income_comparison.groupby("income_group", as_index=False).agg(dogs_in_income_group=("source_row_id", "size"), dogs_with_ssa_name=("name_appears_in_ssa", "sum"))
+income_group_recognition_shares = income_group_recognition_counts.assign(recognized_name_share=income_group_recognition_counts["dogs_with_ssa_name"] / income_group_recognition_counts["dogs_in_income_group"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-summarize-income-name-recognition
+--| connection: con
+CREATE OR REPLACE TABLE income_group_recognition_counts AS
+SELECT income_group, count(*) AS dogs_in_income_group, count(*) FILTER (WHERE name_appears_in_ssa) AS dogs_with_ssa_name
+FROM dogs_for_income_comparison GROUP BY income_group;
+
+CREATE OR REPLACE TABLE income_group_recognition_shares AS
+SELECT *, dogs_with_ssa_name::DOUBLE / dogs_in_income_group AS recognized_name_share FROM income_group_recognition_counts;
+
+SELECT * FROM income_group_recognition_shares LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    RecognitionCounts = Table.Group(Selected, {"income_group"}, {{"dogs_in_income_group", each Table.RowCount(_), Int64.Type}, {"dogs_with_ssa_name", each List.Count(List.Select([name_appears_in_ssa], each _ = true)), Int64.Type}}),
+    RecognitionShares = Table.AddColumn(RecognitionCounts, "recognized_name_share", each [dogs_with_ssa_name] / [dogs_in_income_group], type number),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Compare overall recognition across income bands
 The bar chart uses the same all-dog denominator and income colors as the decade chart. Its zero-to-100% scale shows the size of the recognition differences without truncating the baseline. This is a separate question from which historical decades a name matches.
@@ -350,6 +774,12 @@ income_recognition_plot
 The baby-name preparation already calculated each name's average year, weighting years by the published number of births. Here we compare those name-level values across dogs. Each dog counts once: two dogs named ALICE contribute two copies of ALICE's value. We do not weight again by baby births.
 
 Names absent from the SSA reference have no average year. `drop_na()` leaves them out of this particular calculation without changing the full income-comparison table. Unlike the preceding all-dog shares, this comparison describes only dogs with a recorded name-year value.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: select-dogs-with-average-name-year
 dogs_for_income_comparison |>
@@ -361,8 +791,44 @@ dogs_with_average_name_year |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-select-dogs-with-average-name-year
+dogs_with_average_name_year = dogs_for_income_comparison[["source_row_id", "name", "income_group", "average_baby_birth_year"]].dropna(subset=["average_baby_birth_year"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-select-dogs-with-average-name-year
+--| connection: con
+CREATE OR REPLACE TABLE dogs_with_average_name_year AS
+SELECT source_row_id, name, income_group, average_baby_birth_year FROM dogs_for_income_comparison WHERE average_baby_birth_year IS NOT NULL;
+
+SELECT * FROM dogs_with_average_name_year LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    WithAverage = Table.SelectRows(Selected, each [average_baby_birth_year] <> null),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Summarize the name years within each income band
 `mean()` averages the name-year values across dogs. `quantile()` gives positions in their distribution: 0.25 is the 25th percentile and 0.75 is the 75th percentile. The interval between them describes the middle 50% of dog-level values, using R's default interpolation. It is not a confidence interval or uncertainty about the mean.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: summarize-average-name-year-by-income
 dogs_with_average_name_year |>
@@ -378,6 +844,42 @@ dogs_with_average_name_year |>
 
 income_group_average_years
 ```
+
+###### Python
+
+```{python}
+#| label: py-summarize-average-name-year-by-income
+income_average_year_counts = dogs_with_average_name_year.groupby("income_group", as_index=False).agg(dogs_with_average_year=("source_row_id", "size"), mean_baby_birth_year=("average_baby_birth_year", "mean"))
+# pandas' linear quantile interpolation corresponds to R's default type 7.
+income_quartiles = dogs_with_average_name_year.groupby("income_group")["average_baby_birth_year"].quantile([0.25, 0.75]).unstack().reset_index().rename(columns={0.25: "lower_quartile_year", 0.75: "upper_quartile_year"})
+income_group_average_years = income_average_year_counts.merge(income_quartiles, on="income_group", validate="one_to_one")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-summarize-average-name-year-by-income
+--| connection: con
+CREATE OR REPLACE TABLE income_group_average_years AS
+SELECT income_group, count(*) AS dogs_with_average_year, avg(average_baby_birth_year) AS mean_baby_birth_year,
+ quantile_cont(average_baby_birth_year,0.25) AS lower_quartile_year, quantile_cont(average_baby_birth_year,0.75) AS upper_quartile_year
+FROM dogs_with_average_name_year GROUP BY income_group;
+
+SELECT * FROM income_group_average_years LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    // ExcelInc uses the same interpolation as R's default type-7 quartiles.
+    AverageYears = Table.Group(WithAverage, {"income_group"}, {{"dogs_with_average_year", each Table.RowCount(_), Int64.Type}, {"mean_baby_birth_year", each List.Average([average_baby_birth_year]), type number}, {"lower_quartile_year", each List.Percentile([average_baby_birth_year], 0.25, [PercentileMode=PercentileMode.ExcelInc]), type number}, {"upper_quartile_year", each List.Percentile([average_baby_birth_year], 0.75, [PercentileMode=PercentileMode.ExcelInc]), type number}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Show how much of each band this comparison covers
 The recognition summary has one row per income band. Join its total and recognition share so the plot can show how many dogs supply a name year and what fraction of the band's dogs that represents. In these prepared data, every recognized name has a name-year value.
@@ -442,6 +944,12 @@ income_average_year_plot
 These two measures ask different questions. Peak birth count identifies the decade with the most published births bearing a name. Highest rank identifies the decade when that name ranked closest to first among names. A larger birth count does not necessarily mean a higher rank.
 
 For both comparisons, the denominator is all SSA-recognized dogs in the income band. Each dog contributes once to each of its tied decades. We retain ties rather than choose a decade arbitrarily, so the percentages across decades can add to more than 100%. These denominators differ from the earlier top-100 chart, which includes all dogs.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: select-recognized-dogs-for-peak-comparisons
 dogs_for_income_comparison |>
@@ -454,8 +962,53 @@ recognized_dogs_for_decades |>
   recognized_dog_counts
 ```
 
+###### Python
+
+```{python}
+#| label: py-select-recognized-dogs-for-peak-comparisons
+recognized_dogs_for_decades = dogs_for_income_comparison.loc[dogs_for_income_comparison["name_appears_in_ssa"], ["source_row_id", "income_group", "peak_birth_count_decades", "best_rank_decades"]]
+recognized_dog_counts = recognized_dogs_for_decades.groupby("income_group", as_index=False).agg(recognized_dogs=("source_row_id", "size"))
+decade_reference = pd.DataFrame({"decade": range(1880, 2020, 10)})
+income_decade_grid = recognized_dog_counts.merge(decade_reference, how="cross")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-select-recognized-dogs-for-peak-comparisons
+--| connection: con
+CREATE OR REPLACE TABLE recognized_dog_counts AS
+SELECT income_group, count(*) AS recognized_dogs FROM dogs_for_income_comparison WHERE name_appears_in_ssa GROUP BY income_group;
+
+CREATE OR REPLACE TABLE income_decade_grid AS
+SELECT * FROM recognized_dog_counts CROSS JOIN range(1880,2020,10) AS decades(decade);
+
+SELECT * FROM income_decade_grid LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Recognized = Table.SelectRows(Selected, each [name_appears_in_ssa]),
+    RecognizedCounts = Table.Group(Recognized, {"income_group"}, {{"recognized_dogs", each Table.RowCount(_), Int64.Type}}),
+    WithDecades = Table.AddColumn(RecognizedCounts, "decade", each List.Numbers(1880, 14, 10), type list),
+    DecadeGrid = Table.ExpandListColumn(WithDecades, "decade"),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Count dogs by peak birth-count decade
 Unnesting makes one row per dog and matching decade. The count records how many dogs in each band have that peak decade. `complete()` adds zero counts for decades with no matches, so the chart shows zero rather than skipping those decades. The join attaches the band's recognized-dog count so we can calculate its share.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: count-peak-birth-count-decades-by-income
 recognized_dogs_for_decades |>
@@ -476,8 +1029,59 @@ income_peak_decade_shares |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-count-peak-birth-count-decades-by-income
+dog_peak_decade_matches = recognized_dogs_for_decades[["source_row_id", "income_group", "peak_birth_count_decades"]].explode("peak_birth_count_decades").dropna(subset=["peak_birth_count_decades"]).rename(columns={"peak_birth_count_decades": "decade"})
+peak_counts = dog_peak_decade_matches.groupby(["income_group", "decade"], as_index=False).agg(matching_dogs=("source_row_id", "size"))
+peak_grid = income_decade_grid.merge(peak_counts, on=["income_group", "decade"], how="left", validate="one_to_one").fillna({"matching_dogs": 0})
+income_peak_decade_shares = peak_grid.assign(share_of_recognized_dogs=peak_grid["matching_dogs"] / peak_grid["recognized_dogs"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-count-peak-birth-count-decades-by-income
+--| connection: con
+CREATE OR REPLACE TABLE dog_peak_decade_matches AS
+SELECT source_row_id, income_group, unnest(peak_birth_count_decades) AS decade FROM dogs_for_income_comparison WHERE name_appears_in_ssa;
+
+CREATE OR REPLACE TABLE peak_counts AS
+SELECT income_group, decade, count(*) AS matching_dogs FROM dog_peak_decade_matches GROUP BY income_group, decade;
+
+CREATE OR REPLACE TABLE income_peak_decade_shares AS
+SELECT grid.*, coalesce(matching_dogs,0) AS matching_dogs, coalesce(matching_dogs,0)::DOUBLE / recognized_dogs AS share_of_recognized_dogs
+FROM income_decade_grid grid LEFT JOIN peak_counts USING (income_group, decade);
+
+SELECT * FROM income_peak_decade_shares LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    PeakLists = Table.SelectColumns(Recognized, {"source_row_id", "name", "income_group", "peak_birth_count_decades"}),
+    PeakMatches = Table.RenameColumns(Table.ExpandListColumn(PeakLists, "peak_birth_count_decades"), {{"peak_birth_count_decades", "decade"}}),
+    PeakCounts = Table.Group(PeakMatches, {"income_group", "decade"}, {{"matching_dogs", each Table.RowCount(_), Int64.Type}}),
+    PeakGrid = Table.NestedJoin(DecadeGrid, {"income_group", "decade"}, PeakCounts, {"income_group", "decade"}, "Counts", JoinKind.LeftOuter),
+    PeakFilled = Table.ReplaceValue(Table.ExpandTableColumn(PeakGrid, "Counts", {"matching_dogs"}), null, 0, Replacer.ReplaceValue, {"matching_dogs"}),
+    PeakShares = Table.AddColumn(PeakFilled, "share_of_recognized_dogs", each [matching_dogs] / [recognized_dogs], type number),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Count dogs by highest-ranked decade
 Repeat the same calculation using the highest-ranked decades. The existing `best_rank_decades` column contains these matches, including ties across decades.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: count-highest-ranked-decades-by-income
 recognized_dogs_for_decades |>
@@ -498,8 +1102,59 @@ income_highest_rank_decade_shares |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-count-highest-ranked-decades-by-income
+dog_highest_rank_decade_matches = recognized_dogs_for_decades[["source_row_id", "income_group", "best_rank_decades"]].explode("best_rank_decades").dropna(subset=["best_rank_decades"]).rename(columns={"best_rank_decades": "decade"})
+rank_counts = dog_highest_rank_decade_matches.groupby(["income_group", "decade"], as_index=False).agg(matching_dogs=("source_row_id", "size"))
+rank_grid = income_decade_grid.merge(rank_counts, on=["income_group", "decade"], how="left", validate="one_to_one").fillna({"matching_dogs": 0})
+income_highest_rank_decade_shares = rank_grid.assign(share_of_recognized_dogs=rank_grid["matching_dogs"] / rank_grid["recognized_dogs"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-count-highest-ranked-decades-by-income
+--| connection: con
+CREATE OR REPLACE TABLE dog_highest_rank_decade_matches AS
+SELECT source_row_id, income_group, unnest(best_rank_decades) AS decade FROM dogs_for_income_comparison WHERE name_appears_in_ssa;
+
+CREATE OR REPLACE TABLE rank_counts AS
+SELECT income_group, decade, count(*) AS matching_dogs FROM dog_highest_rank_decade_matches GROUP BY income_group, decade;
+
+CREATE OR REPLACE TABLE income_highest_rank_decade_shares AS
+SELECT grid.*, coalesce(matching_dogs,0) AS matching_dogs, coalesce(matching_dogs,0)::DOUBLE / recognized_dogs AS share_of_recognized_dogs
+FROM income_decade_grid grid LEFT JOIN rank_counts USING (income_group, decade);
+
+SELECT * FROM income_highest_rank_decade_shares LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    RankLists = Table.SelectColumns(Recognized, {"source_row_id", "income_group", "best_rank_decades"}),
+    RankMatches = Table.RenameColumns(Table.ExpandListColumn(RankLists, "best_rank_decades"), {{"best_rank_decades", "decade"}}),
+    RankCounts = Table.Group(RankMatches, {"income_group", "decade"}, {{"matching_dogs", each Table.RowCount(_), Int64.Type}}),
+    RankGrid = Table.NestedJoin(DecadeGrid, {"income_group", "decade"}, RankCounts, {"income_group", "decade"}, "Counts", JoinKind.LeftOuter),
+    RankFilled = Table.ReplaceValue(Table.ExpandTableColumn(RankGrid, "Counts", {"matching_dogs"}), null, 0, Replacer.ReplaceValue, {"matching_dogs"}),
+    RankShares = Table.AddColumn(RankFilled, "share_of_recognized_dogs", each [matching_dogs] / [recognized_dogs], type number),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Show how many dogs have tied decades
 Count the matching decades for each dog, then count dogs with more than one match in each band. A dog with three tied decades counts as one dog with a tie.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: summarize-tied-peak-decades
 dog_peak_decade_matches |>
@@ -525,6 +1180,59 @@ bind_rows(peak_decade_ties, highest_rank_decade_ties) |>
 
 income_decade_tie_summary
 ```
+
+###### Python
+
+```{python}
+#| label: py-summarize-tied-peak-decades
+peak_matches_per_dog = dog_peak_decade_matches.groupby(["income_group", "source_row_id"], as_index=False).agg(matching_decades=("decade", "size"))
+peak_matches_per_dog = peak_matches_per_dog.assign(has_ties=peak_matches_per_dog["matching_decades"] > 1)
+peak_decade_ties = peak_matches_per_dog.groupby("income_group", as_index=False).agg(recognized_dogs=("source_row_id", "size"), dogs_with_ties=("has_ties", "sum")).assign(measure="Peak birth-count decade")
+rank_matches_per_dog = dog_highest_rank_decade_matches.groupby(["income_group", "source_row_id"], as_index=False).agg(matching_decades=("decade", "size"))
+rank_matches_per_dog = rank_matches_per_dog.assign(has_ties=rank_matches_per_dog["matching_decades"] > 1)
+highest_rank_decade_ties = rank_matches_per_dog.groupby("income_group", as_index=False).agg(recognized_dogs=("source_row_id", "size"), dogs_with_ties=("has_ties", "sum")).assign(measure="Highest-ranked decade")
+income_decade_tie_counts = pd.concat([peak_decade_ties, highest_rank_decade_ties], ignore_index=True)
+income_decade_tie_summary = income_decade_tie_counts.assign(share_with_ties=income_decade_tie_counts["dogs_with_ties"] / income_decade_tie_counts["recognized_dogs"])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-summarize-tied-peak-decades
+--| connection: con
+CREATE OR REPLACE TABLE matches_per_dog AS
+SELECT 'Peak birth-count decade' AS measure, income_group, source_row_id, count(*) AS matching_decades
+FROM dog_peak_decade_matches GROUP BY income_group, source_row_id
+UNION ALL
+SELECT 'Highest-ranked decade' AS measure, income_group, source_row_id, count(*) AS matching_decades
+FROM dog_highest_rank_decade_matches GROUP BY income_group, source_row_id;
+
+CREATE OR REPLACE TABLE income_decade_tie_counts AS
+SELECT measure, income_group, count(*) AS recognized_dogs, count(*) FILTER (WHERE matching_decades>1) AS dogs_with_ties
+FROM matches_per_dog GROUP BY measure, income_group;
+
+CREATE OR REPLACE TABLE income_decade_tie_summary AS
+SELECT *, dogs_with_ties::DOUBLE / recognized_dogs AS share_with_ties FROM income_decade_tie_counts;
+
+SELECT * FROM income_decade_tie_summary LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    PeakTies = Table.AddColumn(Recognized, "has_peak_ties", each List.Count([peak_birth_count_decades]) > 1, type logical),
+    RankTies = Table.AddColumn(PeakTies, "has_rank_ties", each List.Count([best_rank_decades]) > 1, type logical),
+    PeakTieCounts = Table.AddColumn(Table.Group(RankTies, {"income_group"}, {{"recognized_dogs", each Table.RowCount(_), Int64.Type}, {"dogs_with_ties", each List.Count(List.Select([has_peak_ties], each _ = true)), Int64.Type}}), "measure", each "Peak birth-count decade", type text),
+    RankTieCounts = Table.AddColumn(Table.Group(RankTies, {"income_group"}, {{"recognized_dogs", each Table.RowCount(_), Int64.Type}, {"dogs_with_ties", each List.Count(List.Select([has_rank_ties], each _ = true)), Int64.Type}}), "measure", each "Highest-ranked decade", type text),
+    TieCounts = Table.Combine({PeakTieCounts, RankTieCounts}),
+    TieSummary = Table.AddColumn(TieCounts, "share_with_ties", each [dogs_with_ties] / [recognized_dogs], type number),
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Compare the two historical measures side by side
 Label each summary and stack the rows for plotting. `facet_wrap()` gives each measure its own panel with the same vertical scale. Colors identify the same income bands in both panels; legend counts refer to recognized dogs.
@@ -578,6 +1286,12 @@ income_peak_comparison_plot
 
 #### Which names contribute to the 1920s peak?
 A sharp peak could come from one very common dog name or from many names sharing a peak decade. Attach each dog's name to its peak-decade match, then count the names contributing to the 1920s point across all income bands.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: count-names-behind-1920s-peak
 dogs_for_income_comparison |>
@@ -598,6 +1312,39 @@ names_behind_1920s_peak |>
   slice_head(n = 5)
 ```
 
+###### Python
+
+```{python}
+#| label: py-count-names-behind-1920s-peak
+peak_example_dogs = dog_peak_decade_matches.query("decade == 1920").merge(dogs_for_income_comparison[["source_row_id", "name"]], on="source_row_id", validate="many_to_one")
+names_behind_1920s_peak = peak_example_dogs.groupby("name", as_index=False).agg(dogs=("source_row_id", "size")).sort_values("dogs", ascending=False)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-count-names-behind-1920s-peak
+--| connection: con
+CREATE OR REPLACE TABLE names_behind_1920s_peak AS
+SELECT name, count(*) AS dogs FROM dog_peak_decade_matches JOIN dogs_for_income_comparison USING (source_row_id)
+WHERE decade=1920 GROUP BY name;
+
+SELECT * FROM names_behind_1920s_peak LIMIT 6;
+```
+
+###### Excel
+
+The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.
+
+```powerquery
+    Peak1920s = Table.SelectRows(PeakMatches, each [decade] = 1920),
+    PeakNames = Table.Group(Peak1920s, {"name"}, {{"dogs", each Table.RowCount(_), Int64.Type}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 The peak contains 8,794 dogs across 760 names. LOLA contributes 609 dogs (6.9%); the five largest contributors together account for 20.2%. It is not a spike caused by just one name.
 
 ##### Why selecting a peak makes a sharp profile
@@ -611,6 +1358,12 @@ baby_names_rank_by_decade_prepared |>
 
 ### Inspect individual Census areas
 The income-band summaries count every dog equally. Here each point displays one ZCTA's average name year, again counting each recognized dog once within its area. Point area represents the number of recognized dogs. The fitted line uses those same counts as weights so each recognized dog contributes equally. No minimum-area-size filter is applied.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: summarize-name-year-by-zcta
 dogs_for_income_comparison |>
@@ -627,8 +1380,46 @@ area_name_years |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-summarize-name-year-by-zcta
+recognized_dogs = dogs_for_income_comparison.loc[dogs_for_income_comparison["name_appears_in_ssa"]]
+area_name_years = recognized_dogs.groupby(["zcta", "income", "income_status", "income_group"], dropna=False, as_index=False).agg(recognized_dogs=("source_row_id", "size"), mean_baby_birth_year=("average_baby_birth_year", "mean"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-summarize-name-year-by-zcta
+--| connection: con
+CREATE OR REPLACE TABLE area_name_years AS
+SELECT zcta, income, income_status, income_group, count(*) AS recognized_dogs, avg(average_baby_birth_year) AS mean_baby_birth_year
+FROM dogs_for_income_comparison WHERE name_appears_in_ssa GROUP BY zcta, income, income_status, income_group;
+
+SELECT * FROM area_name_years LIMIT 6;
+```
+
+###### Excel
+
+These applied steps summarize areas and fit the equal-dog-weighted line. Capped-income areas stay separate from the numeric-income fit.
+
+```powerquery
+    AreaYears = Table.Group(Recognized, {"zcta", "income", "income_status", "income_group"}, {{"recognized_dogs", each Table.RowCount(_), Int64.Type}, {"mean_baby_birth_year", each List.Average([average_baby_birth_year]), type number}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Keep capped estimates visible without inventing incomes
 Ordinary estimates have a numeric horizontal position. Capped estimates have only the category "$250,000 or more", so they appear in a separate panel with the same vertical scale and point-size scale. Their numeric income stays missing. Labels identify the capped areas; horizontal placement within that panel has no numeric income meaning.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: separate-numeric-and-capped-area-incomes
 area_name_years |>
@@ -647,10 +1438,51 @@ areas_with_capped_income |>
   select(zcta, recognized_dogs, mean_baby_birth_year)
 ```
 
+###### Python
+
+```{python}
+#| label: py-separate-numeric-and-capped-area-incomes
+areas_with_numeric_income = area_name_years.query("income_status == 'estimate'")
+areas_with_capped_income = area_name_years.query("income_status == '$250,000 or more'")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-separate-numeric-and-capped-area-incomes
+--| connection: con
+CREATE OR REPLACE TABLE areas_with_numeric_income AS
+SELECT * FROM area_name_years WHERE income_status='estimate';
+
+CREATE OR REPLACE TABLE areas_with_capped_income AS
+SELECT * FROM area_name_years WHERE income_status='$250,000 or more';
+
+SELECT * FROM areas_with_capped_income LIMIT 6;
+```
+
+###### Excel
+
+These applied steps summarize areas and fit the equal-dog-weighted line. Capped-income areas stay separate from the numeric-income fit.
+
+```powerquery
+    CappedAreas = Table.SelectRows(AreaYears, each [income_status] = "$250,000 or more"),
+    NumericAreas = Table.SelectRows(AreaYears, each [income_status] = "estimate"),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Fit the income relationship with equal weight per dog
 Divide income by 50,000 so the slope describes a $50,000 income difference. `lm()` fits a straight line; `~` specifies the outcome on the left and the income variable on the right. Each area's weight is its recognized-dog count. This gives the same slope and intercept as an equal-weight fit to individual dogs, because dogs in the same area share its income value.
 
 Only numeric-income areas fit the line. Capped areas remain visible separately, and remain included in the earlier income-band comparisons. We show a descriptive fitted line without a confidence ribbon or p-value.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: fit-equal-dog-income-line
 areas_with_numeric_income |>
@@ -671,7 +1503,67 @@ income_year_change_per_50000 <- income_line_coefficients[["income_in_50000s"]]
 income_year_change_per_50000
 ```
 
+###### Python
+
+```{python}
+#| label: py-fit-equal-dog-income-line
+areas_for_regression = areas_with_numeric_income.assign(income_in_50000s=areas_with_numeric_income["income"] / 50000)
+# The formula names the outcome and predictor, as R's lm does.
+# Area dog counts are weights: two dogs contribute twice, regardless of area size.
+income_name_year_model = smf.wls(
+    "mean_baby_birth_year ~ income_in_50000s",
+    data=areas_for_regression, weights=areas_for_regression["recognized_dogs"],
+).fit()
+income_line_coefficients = income_name_year_model.params
+income_year_change_per_50000 = income_line_coefficients["income_in_50000s"]
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-fit-equal-dog-income-line
+--| connection: con
+CREATE OR REPLACE TABLE areas_for_regression AS
+SELECT *, income/50000 AS income_in_50000s FROM areas_with_numeric_income;
+
+-- Fit the equivalent individual-dog line so every recognized dog has equal weight.
+CREATE OR REPLACE TABLE income_line_coefficients AS
+SELECT regr_intercept(average_baby_birth_year,income/50000) AS intercept,
+       regr_slope(average_baby_birth_year,income/50000) AS income_year_change_per_50000
+FROM dogs_for_income_comparison WHERE name_appears_in_ssa AND income_status='estimate';
+
+SELECT * FROM income_line_coefficients LIMIT 6;
+```
+
+###### Excel
+
+These applied steps summarize areas and fit the equal-dog-weighted line. Capped-income areas stay separate from the numeric-income fit.
+
+```powerquery
+    RegressionAreas = Table.AddColumn(NumericAreas, "income_in_50000s", each [income] / 50000, type number),
+    // Weighted least squares: every recognized dog contributes equally through its area's count.
+    WeightedX = Table.AddColumn(RegressionAreas, "weighted_income", each [recognized_dogs] * [income_in_50000s], type number),
+    WeightedY = Table.AddColumn(WeightedX, "weighted_year", each [recognized_dogs] * [mean_baby_birth_year], type number),
+    TotalWeight = List.Sum(WeightedY[recognized_dogs]),
+    MeanX = List.Sum(WeightedY[weighted_income]) / TotalWeight,
+    MeanY = List.Sum(WeightedY[weighted_year]) / TotalWeight,
+    Products = Table.AddColumn(WeightedY, "weighted_cross_product", each [recognized_dogs] * ([income_in_50000s] - MeanX) * ([mean_baby_birth_year] - MeanY), type number),
+    Squares = Table.AddColumn(Products, "weighted_squared_income", each [recognized_dogs] * Number.Power([income_in_50000s] - MeanX, 2), type number),
+    Slope = List.Sum(Squares[weighted_cross_product]) / List.Sum(Squares[weighted_squared_income]),
+    Intercept = MeanY - Slope * MeanX,
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 The fitted slope is `r round(income_year_change_per_50000, 2)` name-years per $50,000: higher area income is associated with an earlier average name year. A negative slope means earlier average baby-name years at higher area incomes. It does not measure a change in an individual dog's name or establish a causal effect of income. `predict()` supplies fitted values at the observed incomes; sorting by income lets the plot connect them into a line without extending beyond the observed range.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: calculate-fitted-area-name-years
 predict(income_name_year_model, newdata = areas_for_regression) ->
@@ -682,6 +1574,38 @@ areas_for_regression |>
   arrange(income) ->
   income_line_values
 ```
+
+###### Python
+
+```{python}
+#| label: py-calculate-fitted-area-name-years
+fitted_area_name_years = income_name_year_model.predict(areas_for_regression)
+income_line_values = areas_for_regression.assign(fitted_name_year=fitted_area_name_years).sort_values("income")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-calculate-fitted-area-name-years
+--| connection: con
+CREATE OR REPLACE TABLE income_line_values AS
+SELECT areas.*, intercept + income_year_change_per_50000 * income_in_50000s AS fitted_name_year
+FROM areas_for_regression areas CROSS JOIN income_line_coefficients ORDER BY income;
+
+SELECT * FROM income_line_values LIMIT 6;
+```
+
+###### Excel
+
+These applied steps summarize areas and fit the equal-dog-weighted line. Capped-income areas stay separate from the numeric-income fit.
+
+```powerquery
+    LineValues = Table.AddColumn(RegressionAreas, "fitted_name_year", each Intercept + Slope * [income_in_50000s], type number)
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Draw the two panels with matching scales
 Use the full area table to establish common year and point-size limits. The left panel uses an ordinary dollar scale. The right panel is categorical, not an extension of that dollar axis.

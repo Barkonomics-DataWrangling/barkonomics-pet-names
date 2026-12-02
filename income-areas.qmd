@@ -7,8 +7,20 @@ The HRSA crosswalk assigns postal ZIP codes to Census ZIP Code Tabulation Areas 
 library(tidyverse)
 ```
 
+```{r}
+#| label: income-translation-sql-setup
+#| include: false
+source("translations/sql/setup.R")
+```
+
 #### Read the ZIP-to-area crosswalk
 Read the saved workbook as text to preserve identifier formatting, including leading zeros. Give ZIP its working name, `zipcode`, here.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: read-zip-crosswalk
 zip_crosswalk <- readxl::read_excel(
@@ -25,8 +37,59 @@ zip_crosswalk <- readxl::read_excel(
   )
 ```
 
+###### Python
+
+```{python}
+#| label: py-read-zip-crosswalk
+import json
+import pandas as pd
+
+zip_crosswalk = pd.read_excel(
+    "data/raw/ZIPCodetoZCTACrosswalk2024UDS.xlsx", sheet_name="ZiptoZCTA", dtype="str", keep_default_na=False,
+).rename(columns={"ZIP_CODE": "zipcode", "PO_NAME": "post_office", "STATE": "state", "ZCTA": "zcta", "ZIP_JOIN_TYPE": "zip_join_type"})
+zip_crosswalk = zip_crosswalk.replace("", pd.NA)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-read-zip-crosswalk
+--| connection: con
+INSTALL excel;
+LOAD excel;
+
+CREATE OR REPLACE TABLE zip_crosswalk AS
+SELECT ZIP_CODE AS zipcode, PO_NAME AS post_office, STATE AS state, nullif(trim(ZCTA), '') AS zcta, ZIP_JOIN_TYPE AS zip_join_type
+FROM read_xlsx('data/raw/ZIPCodetoZCTACrosswalk2024UDS.xlsx', sheet='ZiptoZCTA', all_varchar=true);
+
+SELECT * FROM zip_crosswalk LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    Workbook = Excel.Workbook(File.Contents(ProjectFolder & "/data/raw/ZIPCodetoZCTACrosswalk2024UDS.xlsx"), null, true),
+    Sheet = Workbook{[Item="ZiptoZCTA", Kind="Sheet"]}[Data],
+    Headers = Table.PromoteHeaders(Sheet, [PromoteAllScalars=true]),
+    Fields = Table.RenameColumns(Table.SelectColumns(Headers, {"ZIP_CODE", "ZCTA"}), {{"ZIP_CODE", "zipcode"}, {"ZCTA", "zcta"}}),
+    TextFields = Table.TransformColumnTypes(Fields, {{"zipcode", type text}, {"zcta", type text}}),
+    Crosswalk = Table.ReplaceValue(TextFields, "", null, Replacer.ReplaceValue, {"zipcode", "zcta"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Mark the ZIPs selected by our NYC rule
 The prefix lookup assigns boroughs; 11004 and 11005 are included separately as Queens. This is our existing selection rule, not an exact geographic boundary test. `str_sub()` takes the first three characters. The left join keeps every crosswalk row, including prefixes without a borough. `in_nyc` records the classification without removing rows.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: flag-nyc-zips
 nyc_prefixes <- tribble(
@@ -54,8 +117,66 @@ zip_crosswalk |>
   zip_areas
 ```
 
+###### Python
+
+```{python}
+#| label: py-flag-nyc-zips
+nyc_prefixes = pd.DataFrame([
+    ["100", "Manhattan"], ["101", "Manhattan"], ["102", "Manhattan"],
+    ["103", "Staten Island"], ["104", "Bronx"], ["111", "Queens"],
+    ["112", "Brooklyn"], ["113", "Queens"], ["114", "Queens"], ["116", "Queens"],
+], columns=["zip_prefix", "borough"])
+zip_with_prefixes = zip_crosswalk.assign(zip_prefix=zip_crosswalk["zipcode"].str[:3])
+zip_with_boroughs = zip_with_prefixes.merge(nyc_prefixes, on="zip_prefix", how="left", validate="many_to_one")
+zip_with_boroughs.loc[zip_with_boroughs["zipcode"].isin(["11004", "11005"]), "borough"] = "Queens"
+zip_areas = zip_with_boroughs.assign(in_nyc=zip_with_boroughs["borough"].notna())
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-flag-nyc-zips
+--| connection: con
+CREATE OR REPLACE TABLE nyc_prefixes AS
+SELECT * FROM (VALUES ('100','Manhattan'),('101','Manhattan'),('102','Manhattan'),
+ ('103','Staten Island'),('104','Bronx'),('111','Queens'),('112','Brooklyn'),
+ ('113','Queens'),('114','Queens'),('116','Queens')) AS prefixes(zip_prefix, borough);
+
+CREATE OR REPLACE TABLE zip_with_boroughs AS
+SELECT crosswalk.*, CASE WHEN zipcode IN ('11004','11005') THEN 'Queens' ELSE borough END AS borough
+FROM zip_crosswalk crosswalk LEFT JOIN nyc_prefixes ON substr(zipcode, 1, 3)=zip_prefix;
+
+CREATE OR REPLACE TABLE zip_areas AS
+SELECT *, borough IS NOT NULL AS in_nyc FROM zip_with_boroughs;
+
+SELECT * FROM zip_areas LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    Prefixes = #table({"zip_prefix", "borough"}, {{"100", "Manhattan"}, {"101", "Manhattan"}, {"102", "Manhattan"}, {"103", "Staten Island"}, {"104", "Bronx"}, {"111", "Queens"}, {"112", "Brooklyn"}, {"113", "Queens"}, {"114", "Queens"}, {"116", "Queens"}}),
+    WithPrefix = Table.AddColumn(Crosswalk, "zip_prefix", each Text.Start([zipcode], 3), type text),
+    BoroughLookup = Table.NestedJoin(WithPrefix, "zip_prefix", Prefixes, "zip_prefix", "Area", JoinKind.LeftOuter),
+    WithBorough = Table.ExpandTableColumn(BoroughLookup, "Area", {"borough"}, {"prefix_borough"}),
+    Boroughs = Table.AddColumn(WithBorough, "borough", each if List.Contains({"11004", "11005"}, [zipcode]) then "Queens" else [prefix_borough], type text),
+    Areas = Table.AddColumn(Boroughs, "in_nyc", each [borough] <> null, type logical),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Read the saved Census income table
 The JSON file contains a grid of text, with headings in its first row. Assign those headings, remove that first row, and turn the remaining records into a tibble. The empty position after the comma means all columns.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: read-saved-census-income
 income_raw <- jsonlite::fromJSON("data/raw/acs5_2024_b19013_zcta.json")
@@ -66,8 +187,63 @@ income_raw[-1, ] |>
   income_records
 ```
 
+###### Python
+
+```{python}
+#| label: py-read-saved-census-income
+with open("data/raw/acs5_2024_b19013_zcta.json") as source:
+    income_raw = json.load(source)
+income_records = pd.DataFrame(income_raw[1:], columns=income_raw[0])
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-read-saved-census-income
+--| connection: con
+INSTALL json;
+LOAD json;
+
+-- Expand the saved JSON grid. Row zero supplies the column headings.
+CREATE OR REPLACE TABLE income_json_rows AS
+SELECT CAST(entry.key AS INTEGER) AS row_position, entry.value AS fields
+FROM read_json_objects('data/raw/acs5_2024_b19013_zcta.json', format='unstructured') source,
+     json_each(source.json) entry;
+
+CREATE OR REPLACE TABLE income_json_headers AS
+SELECT CAST(heading.key AS INTEGER) AS column_position, json_extract_string(heading.value, '$') AS column_name
+FROM income_json_rows, json_each(fields) heading WHERE row_position=0;
+
+CREATE OR REPLACE TABLE income_json_cells AS
+SELECT row_position, headers.column_name, json_extract_string(cell.value, '$') AS field_value
+FROM income_json_rows, json_each(fields) cell
+JOIN income_json_headers headers ON CAST(cell.key AS INTEGER)=headers.column_position
+WHERE row_position>0;
+
+SELECT * FROM income_json_cells LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    JsonRows = Json.Document(File.Contents(ProjectFolder & "/data/raw/acs5_2024_b19013_zcta.json")),
+    IncomeRows = Table.FromRows(List.Skip(JsonRows), List.First(JsonRows)),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Select the supplied area identifier and amounts
 The Census supplies the ZCTA identifier directly. Keep it as text and retain the two amounts needed for preparation.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: select-income-fields
 income_records |>
@@ -80,8 +256,49 @@ income_records |>
   income_fields
 ```
 
+###### Python
+
+```{python}
+#| label: py-select-income-fields
+income_fields = income_records.rename(columns={"zip code tabulation area": "zcta", "B19013_001E": "income", "B19013_001M": "income_margin_of_error"})[["zcta", "income", "income_margin_of_error"]]
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-select-income-fields
+--| connection: con
+CREATE OR REPLACE TABLE income_fields AS
+SELECT row_position,
+ max(field_value) FILTER (WHERE column_name='zip code tabulation area') AS zcta,
+ max(field_value) FILTER (WHERE column_name='B19013_001E') AS income,
+ max(field_value) FILTER (WHERE column_name='B19013_001M') AS income_margin_of_error
+FROM income_json_cells GROUP BY row_position;
+
+SELECT * FROM income_fields LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    Selected = Table.SelectColumns(IncomeRows, {"zip code tabulation area", "B19013_001E", "B19013_001M"}),
+    Named = Table.RenameColumns(Selected, {{"zip code tabulation area", "zcta"}, {"B19013_001E", "income"}, {"B19013_001M", "income_margin_of_error"}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Convert the amounts to numbers
 This changes the type of income and margin of error; the next step interprets special codes.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: convert-income-amounts
 income_fields |>
@@ -92,10 +309,46 @@ income_fields |>
   income_numbers
 ```
 
+###### Python
+
+```{python}
+#| label: py-convert-income-amounts
+income_numbers = income_fields.assign(income=pd.to_numeric(income_fields["income"]), income_margin_of_error=pd.to_numeric(income_fields["income_margin_of_error"]))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-convert-income-amounts
+--| connection: con
+CREATE OR REPLACE TABLE income_numbers AS
+SELECT zcta, CAST(income AS DOUBLE) AS income, CAST(income_margin_of_error AS DOUBLE) AS income_margin_of_error FROM income_fields;
+
+SELECT * FROM income_numbers LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    Numbers = Table.TransformColumnTypes(Named, {{"income", type number}, {"income_margin_of_error", type number}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Handle missing and capped estimates
 Negative Census codes mean that a usable amount is unavailable. The code 250001 means “$250,000 or more,” not an exact estimate of $250,001. Record the status before replacing special values with missing values. `NA_real_` means a missing numeric value, not zero. Keep every area row.
 
 The [Census annotation notes](https://www.census.gov/data/developers/data-sets/acs-1year/data-notes.html) describe these special-value conventions.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: clean-income-special-values
 income_numbers |>
@@ -119,12 +372,59 @@ income_numbers |>
   income_clean
 ```
 
+###### Python
+
+```{python}
+#| label: py-clean-income-special-values
+income_with_status = income_numbers.assign(income_status="estimate")
+income_with_status.loc[income_with_status["income"] < 0, "income_status"] = "no estimate"
+income_with_status.loc[income_with_status["income"] == 250001, "income_status"] = "$250,000 or more"
+income_clean = income_with_status.copy()
+income_clean.loc[income_clean["income_status"] != "estimate", "income"] = float("nan")
+income_clean.loc[income_clean["income_margin_of_error"] < 0, "income_margin_of_error"] = float("nan")
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-clean-income-special-values
+--| connection: con
+CREATE OR REPLACE TABLE income_with_status AS
+SELECT *, CASE WHEN income<0 THEN 'no estimate' WHEN income=250001 THEN '$250,000 or more' ELSE 'estimate' END AS income_status FROM income_numbers;
+
+CREATE OR REPLACE TABLE income_clean AS
+SELECT zcta, CASE WHEN income_status='estimate' THEN income END AS income,
+ CASE WHEN income_margin_of_error>=0 THEN income_margin_of_error END AS income_margin_of_error, income_status
+FROM income_with_status;
+
+SELECT * FROM income_clean LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    Status = Table.AddColumn(Numbers, "income_status", each if [income] = 250001 then "$250,000 or more" else if [income] = null or [income] < 0 then "no estimate" else "estimate", type text),
+    Cleaned = Table.TransformColumns(Status, {{"income", each if _ = null or _ < 0 or _ = 250001 then null else _, type number}, {"income_margin_of_error", each if _ = null or _ < 0 then null else _, type number}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Describe relative sampling uncertainty
 The coefficient of variation compares the standard error with the income estimate. Divide the supplied 90% margin of error by 1.645 to obtain the standard error, then divide by income. For ZCTA 10001, `(25244 / 1.645) / 129852` is about 11.8%. This describes sampling precision, not the accuracy of the ZIP mapping or a probability that the estimate is correct.
 
 DECISION: Confirm the source for the 15% and 30% category boundaries. These match [Housing Assistance Council guidance](https://www.ruraldatacentral.org/Content/DataReliability), a plausible precedent rather than a verified source for this implementation. [PSRC guidance](https://psrc.github.io/psrccensus/articles/calculate-reliability-moe-transformed-acs.html) explains the calculation and similar categories. Retain the existing ordinary labels while reviewing whether lower/moderate/higher relative sampling uncertainty would be clearer. The categories are conventions, not universal divisions between trustworthy and untrustworthy data.
 
 “Cannot calculate” means the calculation lacks an input. `income_status` still distinguishes a capped estimate from no estimate.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: describe-income-precision
 income_clean |>
@@ -143,10 +443,57 @@ income_with_precision |>
   area_income
 ```
 
+###### Python
+
+```{python}
+#| label: py-describe-income-precision
+income_standard_errors = income_clean.assign(income_standard_error=income_clean["income_margin_of_error"] / 1.645)
+income_with_precision = income_standard_errors.assign(income_cv=income_standard_errors["income_standard_error"] / income_standard_errors["income"])
+area_income = income_with_precision.assign(income_reliability="unreliable").drop(columns="income_standard_error")
+area_income.loc[area_income["income_cv"] < 0.30, "income_reliability"] = "use with care"
+area_income.loc[area_income["income_cv"] < 0.15, "income_reliability"] = "reliable"
+area_income.loc[area_income["income_cv"].isna(), "income_reliability"] = "cannot calculate"
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-describe-income-precision
+--| connection: con
+CREATE OR REPLACE TABLE income_with_precision AS
+SELECT *, (income_margin_of_error / 1.645) / income AS income_cv FROM income_clean;
+
+CREATE OR REPLACE TABLE area_income AS
+SELECT *, CASE WHEN income_cv IS NULL THEN 'cannot calculate' WHEN income_cv<0.15 THEN 'reliable'
+ WHEN income_cv<0.30 THEN 'use with care' ELSE 'unreliable' END AS income_reliability FROM income_with_precision;
+
+SELECT * FROM area_income LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    StandardError = Table.AddColumn(Cleaned, "income_standard_error", each [income_margin_of_error] / 1.645, type number),
+    Precision = Table.AddColumn(StandardError, "income_cv", each [income_standard_error] / [income], type number),
+    Reliability = Table.AddColumn(Precision, "income_reliability", each if [income_cv] = null then "cannot calculate" else if [income_cv] < 0.15 then "reliable" else if [income_cv] < 0.30 then "use with care" else "unreliable", type text),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Assign fixed income bands
 Use four descriptive bands of area median household income: under $50,000, $50,000–under $100,000, $100,000–under $150,000, and $150,000 or more. These are not official social-class categories. A boundary value enters the higher band: $50,000 enters the second band, for example.
 
 Classify capped estimates first: “$250,000 or more” belongs in the highest band even though its exact numeric income is missing. Leave unavailable estimates without a group. This classification depends only on the income reference, not on the number of dogs or areas in the comparison.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: assign-area-income-bands
 area_income |>
@@ -161,8 +508,51 @@ area_income |>
   area_income_grouped
 ```
 
+###### Python
+
+```{python}
+#| label: py-assign-area-income-bands
+area_income_grouped = area_income.assign(income_group=pd.Series(pd.NA, index=area_income.index, dtype="object"))
+area_income_grouped.loc[area_income_grouped["income"] < 50000, "income_group"] = "Under $50,000"
+area_income_grouped.loc[area_income_grouped["income"].between(50000, 100000, inclusive="left"), "income_group"] = "$50,000–under $100,000"
+area_income_grouped.loc[area_income_grouped["income"].between(100000, 150000, inclusive="left"), "income_group"] = "$100,000–under $150,000"
+area_income_grouped.loc[(area_income_grouped["income"] >= 150000) | (area_income_grouped["income_status"] == "$250,000 or more"), "income_group"] = "$150,000 or more"
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-assign-area-income-bands
+--| connection: con
+CREATE OR REPLACE TABLE area_income_grouped AS
+SELECT *, CASE WHEN income_status='$250,000 or more' THEN '$150,000 or more'
+ WHEN income<50000 THEN 'Under $50,000' WHEN income<100000 THEN '$50,000–under $100,000'
+ WHEN income<150000 THEN '$100,000–under $150,000' WHEN income>=150000 THEN '$150,000 or more' END AS income_group
+FROM area_income;
+
+SELECT * FROM area_income_grouped LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    Bands = Table.AddColumn(Reliability, "income_group", each if [income_status] = "$250,000 or more" then "$150,000 or more" else if [income] = null then null else if [income] < 50000 then "Under $50,000" else if [income] < 100000 then "$50,000–under $100,000" else if [income] < 150000 then "$100,000–under $150,000" else "$150,000 or more", type text),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Prepare one ZIP-to-income lookup
 For each postal ZIP, the left join attaches the income row with its assigned ZCTA. Keep all ZIPs, including any without a matching income row. Several ZIPs may share one ZCTA and its income estimate. An unmatched Census row would leave `income_status` missing; that differs from a matched row explicitly marked “no estimate.”
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: prepare-zip-income
 zip_areas |>
@@ -181,6 +571,39 @@ zip_areas |>
   ) ->
   zip_income
 ```
+
+###### Python
+
+```{python}
+#| label: py-prepare-zip-income
+zip_income = zip_areas.merge(area_income_grouped, on="zcta", how="left", validate="many_to_one")[["zipcode", "zcta", "borough", "in_nyc", "income", "income_margin_of_error", "income_status", "income_group", "income_cv", "income_reliability"]]
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-prepare-zip-income
+--| connection: con
+CREATE OR REPLACE TABLE zip_income AS
+SELECT zipcode, zcta, borough, in_nyc, income, income_margin_of_error, income_status, income_group, income_cv, income_reliability
+FROM zip_areas LEFT JOIN area_income_grouped USING (zcta);
+
+SELECT * FROM zip_income LIMIT 6;
+```
+
+###### Excel
+
+These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
+
+```powerquery
+    Joined = Table.NestedJoin(Areas, "zcta", Bands, "zcta", "Income", JoinKind.LeftOuter),
+    Expanded = Table.ExpandTableColumn(Joined, "Income", {"income", "income_margin_of_error", "income_status", "income_group", "income_cv", "income_reliability"}),
+    Prepared = Table.SelectColumns(Expanded, {"zipcode", "zcta", "borough", "in_nyc", "income", "income_margin_of_error", "income_status", "income_group", "income_cv", "income_reliability"})
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 #### Summarize the selected geography
 Count postal ZIPs and distinct Census areas by the borough assigned by our rule. These counts do not claim that each area lies wholly within that borough.

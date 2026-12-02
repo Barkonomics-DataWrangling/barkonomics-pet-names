@@ -1,0 +1,1439 @@
+{
+  "baby-names.qmd": {
+    "list-baby-name-files": {
+      "module": "baby_names",
+      "python": [
+        "line_2",
+        "ssa_years",
+        "ssa_file_paths"
+      ],
+      "sql": [],
+      "python_after": "pd.DataFrame({\"year\": ssa_years, \"source_file\": ssa_file_paths}).head(6)",
+      "sql_after": "SELECT file FROM glob('data/raw/ssa/yob*.txt') ORDER BY file LIMIT 6;",
+      "excel": "Use Get Data \u2192 Blank Query for the saved SSA folder. `Folder.Files` lists the filenames and contents. Keep years 1880\u20132019; the saved folder also contains later files. The next step shows the complete annual-file query."
+    },
+    "read-baby-names": {
+      "module": "baby_names",
+      "python": [
+        "ssa_annual_files",
+        "line_8",
+        "ssa_raw"
+      ],
+      "sql": [
+        "ssa_raw"
+      ],
+      "python_after": "ssa_raw.head(6)",
+      "sql_after": "SELECT * FROM ssa_raw ORDER BY source_file, births DESC LIMIT 6;",
+      "excel": "Power Query reads each headerless CSV and expands its rows. Keep the annual table in the query engine: 1,990,503 rows exceed Excel's worksheet limit. The named steps below also extract the year, add the decade and format names; those operations correspond to the following walkthrough sections.",
+      "excel_query": "baby_names_yearly_prepared"
+    },
+    "prepare-baby-name-years": {
+      "module": "baby_names",
+      "python": [
+        "ssa_with_year_text",
+        "ssa_with_years"
+      ],
+      "sql": [
+        "ssa_with_year_text",
+        "ssa_with_years"
+      ],
+      "python_after": "ssa_with_years[[\"source_file\", \"year\"]].drop_duplicates().head(6)",
+      "sql_after": "SELECT DISTINCT year FROM ssa_with_years ORDER BY year LIMIT 6;",
+      "excel": "In the annual query, `WithYearText` extracts the four characters after `yob`; `WithYear` converts them to a whole number. `SelectedYears` retains 1880\u20132019.\n\n```powerquery\nWithYearText = Table.AddColumn(AnnualFiles, \"year\", each Text.Middle([Name], 3, 4), type text),\nWithYear = Table.TransformColumnTypes(WithYearText, {{\"year\", Int64.Type}})\n```"
+    },
+    "prepare-baby-name-decades": {
+      "module": "baby_names",
+      "python": [
+        "ssa_with_decades"
+      ],
+      "sql": [
+        "ssa_with_decades"
+      ],
+      "python_after": "ssa_with_decades[[\"year\", \"decade\"]].drop_duplicates().query(\"year in [1880, 1889, 1890, 2019]\")",
+      "sql_after": "SELECT DISTINCT year, decade FROM ssa_with_decades WHERE year IN (1880,1889,1890,2019) ORDER BY year;",
+      "excel": "Add a Custom Column named `decade`. Integer division discards the final digit; multiplying by ten restores the decade's starting year.\n\n```powerquery\nNumber.IntegerDivide([year], 10) * 10\n```"
+    },
+    "format-baby-names": {
+      "module": "baby_names",
+      "python": [
+        "baby_names_uppercase",
+        "baby_names_yearly_prepared"
+      ],
+      "sql": [
+        "baby_names_uppercase",
+        "baby_names_yearly_prepared"
+      ],
+      "python_after": "baby_names_yearly_prepared.head(6)",
+      "sql_after": "SELECT * FROM baby_names_yearly_prepared ORDER BY year, births DESC LIMIT 6;",
+      "excel": "The annual query applies `Text.Upper`, then `Text.Remove` for spaces, hyphens, tabs and line breaks. This matches the characters present in the saved SSA names. Full names remain intact."
+    },
+    "count-baby-names": {
+      "module": "baby_names",
+      "python": [
+        "ssa_decade_counts"
+      ],
+      "sql": [
+        "ssa_decade_counts"
+      ],
+      "python_after": "ssa_decade_counts.head(6)",
+      "sql_after": "SELECT * FROM ssa_decade_counts ORDER BY name, decade LIMIT 6;",
+      "excel": "Group By `name` and `decade`, summing `births`. This combines annual records and both sex categories.\n\n```powerquery\nDecadeCounts = Table.Group(baby_names_yearly_prepared, {\"name\", \"decade\"}, {{\"births\", each List.Sum([births]), Int64.Type}})\n```"
+    },
+    "rank-baby-names": {
+      "module": "baby_names",
+      "python": [
+        "ssa_decades_sorted",
+        "ssa_decade_positions",
+        "baby_names_rank_by_decade_prepared"
+      ],
+      "sql": [
+        "baby_names_rank_by_decade_prepared"
+      ],
+      "python_after": "baby_names_rank_by_decade_prepared.query(\"rank <= 5\")",
+      "sql_after": "SELECT * FROM baby_names_rank_by_decade_prepared WHERE rank <= 5 ORDER BY decade, rank;",
+      "excel": "Group each decade into an All Rows table, sort inside it by births descending and name ascending, then add an index starting at one. This resets the rank for every decade. Per-group indexing is an M extension to the ordinary Group By interface; the full query makes that operation explicit.",
+      "excel_query": "baby_names_rank_by_decade_prepared"
+    },
+    "select-top-100-names": {
+      "module": "baby_names",
+      "python": [
+        "baby_names_top100_by_decade_prepared"
+      ],
+      "sql": [
+        "baby_names_top100_by_decade_prepared"
+      ],
+      "python_after": "baby_names_top100_by_decade_prepared.groupby(\"decade\").head(3)",
+      "sql_after": "SELECT decade, count(*) AS names FROM baby_names_top100_by_decade_prepared GROUP BY decade ORDER BY decade;",
+      "excel": "Filter rank to 100 or less, then keep decade and name. The prior alphabetical tie-break yields exactly 100 names per decade.",
+      "excel_query": "baby_names_top100_by_decade_prepared"
+    },
+    "baby-name-peak-count-decade": {
+      "module": "baby_names",
+      "python": [
+        "baby_name_peak_counts",
+        "baby_names_peak_birth_count_decade"
+      ],
+      "sql": [
+        "baby_name_peak_counts",
+        "baby_names_peak_birth_count_decade"
+      ],
+      "python_after": "baby_names_peak_birth_count_decade.query(\"name in ['ALICE', 'OLIVER']\")",
+      "sql_after": "SELECT * FROM baby_names_peak_birth_count_decade WHERE name IN ('ALICE','OLIVER') ORDER BY name, peak_birth_count_decade;",
+      "excel": "Group By name to find the maximum births. Merge that lookup back on both name and births. Expand every matched decade, retaining ties.",
+      "excel_query": "baby_names_peak_birth_count_decade"
+    },
+    "baby-name-best-rank-decade": {
+      "module": "baby_names",
+      "python": [
+        "baby_name_highest_ranks",
+        "baby_names_best_rank_decade"
+      ],
+      "sql": [
+        "baby_name_highest_ranks",
+        "baby_names_best_rank_decade"
+      ],
+      "python_after": "baby_names_best_rank_decade.query(\"name in ['ALICE', 'OLIVER']\")",
+      "sql_after": "SELECT * FROM baby_names_best_rank_decade WHERE name IN ('ALICE','OLIVER') ORDER BY name, decade;",
+      "excel": "Group By name to find the minimum numerical rank. Merge back on name and rank, then expand every matching decade. A small rank means a high position in the popularity ordering.",
+      "excel_query": "baby_names_best_rank_decade"
+    },
+    "weight-baby-name-years": {
+      "module": "baby_names",
+      "python": [
+        "baby_names_weighted_years"
+      ],
+      "sql": [
+        "baby_names_weighted_years"
+      ],
+      "python_after": "baby_names_weighted_years.head(6)",
+      "sql_after": "SELECT * FROM baby_names_weighted_years ORDER BY year, births DESC LIMIT 6;",
+      "excel": "Add the Custom Column `birth_year_total`: `[year] * [births]`. A year with more recorded births contributes more to the total."
+    },
+    "total-weighted-baby-name-years": {
+      "module": "baby_names",
+      "python": [
+        "baby_names_year_totals"
+      ],
+      "sql": [
+        "baby_names_year_totals"
+      ],
+      "python_after": "baby_names_year_totals.query(\"name in ['ALICE', 'OLIVER']\")",
+      "sql_after": "SELECT * FROM baby_names_year_totals WHERE name IN ('ALICE','OLIVER') ORDER BY name;",
+      "excel": "Group By name with two sums: `birth_year_total` and `births` (named `total_births`). The full query appears in the next step."
+    },
+    "average-baby-name-birth-year": {
+      "module": "baby_names",
+      "python": [
+        "baby_names_average_birth_year"
+      ],
+      "sql": [
+        "baby_names_average_birth_year"
+      ],
+      "python_after": "baby_names_average_birth_year.query(\"name in ['ALICE', 'OLIVER']\")",
+      "sql_after": "SELECT * FROM baby_names_average_birth_year WHERE name IN ('ALICE','OLIVER') ORDER BY name;",
+      "excel": "Divide the weighted-year total by total births. Keep the decimal result; rounding it to a year would change later averages.",
+      "excel_query": "baby_names_average_birth_year"
+    },
+    "list-all-ssa-names": {
+      "module": "baby_names",
+      "python": [
+        "all_distinct_baby_names"
+      ],
+      "sql": [
+        "all_distinct_baby_names"
+      ],
+      "python_after": "all_distinct_baby_names.head(6)",
+      "sql_after": "SELECT * FROM all_distinct_baby_names ORDER BY name LIMIT 6;",
+      "excel": "Select name, then Remove Duplicates. Use all annual records, not just names that reached the top 100.",
+      "excel_query": "all_distinct_baby_names"
+    }
+  },
+  "dog-names.qmd": {
+    "read-license-records": {
+      "module": "dog_names",
+      "python_lines": [
+        2,
+        8
+      ],
+      "sql": [
+        "dogs_raw"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        2,
+        5
+      ]
+    },
+    "number-source-records": {
+      "module": "dog_names",
+      "python_lines": [
+        9,
+        9
+      ],
+      "sql": [],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        6,
+        6
+      ],
+      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM dogs_raw;"
+    },
+    "name-license-columns": {
+      "module": "dog_names",
+      "python_lines": [
+        10,
+        16
+      ],
+      "sql": [
+        "licenses_renamed"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        7,
+        8
+      ]
+    },
+    "summarize-missingness-by-zip": {
+      "module": "dog_names",
+      "python_lines": [
+        17,
+        24
+      ],
+      "sql": [
+        "missing_by_zip"
+      ],
+      "excel": "The `Named` filter below excludes missing-name labels. For the missingness preview, group the preceding `Typed` table by ZIP and count all rows and rows satisfying the inverse of this filter.",
+      "excel_lines": [
+        "dog_names",
+        9,
+        9
+      ]
+    },
+    "exclude-missing-names": {
+      "module": "dog_names",
+      "python_lines": [
+        25,
+        25
+      ],
+      "sql": [
+        "named_licenses"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        9,
+        9
+      ]
+    },
+    "exclude-unusable-birth-years": {
+      "module": "dog_names",
+      "python_lines": [
+        26,
+        29
+      ],
+      "sql": [
+        "licenses_with_age",
+        "usable_licenses"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        10,
+        11
+      ]
+    },
+    "prepare-cleaning-report-fields": {
+      "module": "dog_names",
+      "python_lines": [
+        30,
+        30
+      ],
+      "sql": [],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        12,
+        12
+      ],
+      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM dogs_raw;"
+    },
+    "format-names": {
+      "module": "dog_names",
+      "python_lines": [
+        31,
+        32
+      ],
+      "sql": [
+        "licenses_with_matching_names"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        12,
+        12
+      ]
+    },
+    "remove-repeated-license-records": {
+      "module": "dog_names",
+      "python_lines": [
+        34,
+        36
+      ],
+      "sql": [
+        "licenses_numbered_copies",
+        "licenses_unique"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        13,
+        16
+      ]
+    },
+    "prepare-license-pair-columns": {
+      "module": "dog_names",
+      "python_lines": [
+        37,
+        38
+      ],
+      "sql": [],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        17,
+        17
+      ],
+      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM licenses_unique;"
+    },
+    "pair-matching-licenses": {
+      "module": "dog_names",
+      "python_lines": [
+        39,
+        39
+      ],
+      "sql": [],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        18,
+        20
+      ],
+      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM licenses_unique;"
+    },
+    "order-license-pairs": {
+      "module": "dog_names",
+      "python_lines": [
+        40,
+        40
+      ],
+      "sql": [
+        "license_pairs_in_date_order"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        21,
+        21
+      ]
+    },
+    "subtract-license-dates": {
+      "module": "dog_names",
+      "python_lines": [
+        41,
+        44
+      ],
+      "sql": [],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        22,
+        23
+      ],
+      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM licenses_unique;"
+    },
+    "express-license-gaps-in-days": {
+      "module": "dog_names",
+      "python_lines": [
+        45,
+        48
+      ],
+      "sql": [
+        "license_date_gaps"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        22,
+        23
+      ]
+    },
+    "find-likely-license-term-changes": {
+      "module": "dog_names",
+      "python_lines": [
+        51,
+        63
+      ],
+      "sql": [
+        "possible_term_changes"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        24,
+        24
+      ]
+    },
+    "keep-unambiguous-license-term-changes": {
+      "module": "dog_names",
+      "python_lines": [
+        64,
+        70
+      ],
+      "sql": [
+        "term_change_competition",
+        "accepted_term_changes"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        25,
+        28
+      ]
+    },
+    "use-replacement-licenses-for-renewals": {
+      "module": "dog_names",
+      "python_lines": [
+        71,
+        75
+      ],
+      "sql": [
+        "license_pairs_after_term_changes"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        29,
+        32
+      ]
+    },
+    "find-other-expiry-corrections": {
+      "module": "dog_names",
+      "python_lines": [
+        77,
+        82
+      ],
+      "sql": [
+        "possible_expiry_corrections"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        34,
+        34
+      ]
+    },
+    "find-same-zip-renewals": {
+      "module": "dog_names",
+      "python_lines": [
+        83,
+        85
+      ],
+      "sql": [
+        "possible_same_zip_renewals"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        33,
+        33
+      ]
+    },
+    "combine-same-zip-candidates": {
+      "module": "dog_names",
+      "python_lines": [
+        86,
+        86
+      ],
+      "sql": [
+        "same_zip_candidates"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        35,
+        35
+      ]
+    },
+    "review-same-zip-competition": {
+      "module": "dog_names",
+      "python_lines": [
+        87,
+        91
+      ],
+      "sql": [
+        "same_zip_competition",
+        "same_zip_links",
+        "accepted_same_zip_links"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        36,
+        39
+      ]
+    },
+    "find-cross-zip-renewals": {
+      "module": "dog_names",
+      "python_lines": [
+        93,
+        97
+      ],
+      "sql": [
+        "possible_cross_zip_renewals"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        40,
+        40
+      ]
+    },
+    "prioritize-same-zip-connections": {
+      "module": "dog_names",
+      "python_lines": [
+        98,
+        102
+      ],
+      "sql": [
+        "cross_zip_priority_review",
+        "remaining_cross_zip_candidates"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        41,
+        43
+      ]
+    },
+    "review-cross-zip-competition": {
+      "module": "dog_names",
+      "python_lines": [
+        103,
+        106
+      ],
+      "sql": [
+        "cross_zip_competition",
+        "cross_zip_links"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        44,
+        47
+      ]
+    },
+    "collect-license-link-decisions": {
+      "module": "dog_names",
+      "python_lines": [
+        107,
+        109
+      ],
+      "sql": [
+        "accepted_license_links"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        48,
+        48
+      ]
+    },
+    "record-license-group-assignments": {
+      "module": "dog_names",
+      "python_lines": [
+        112,
+        114
+      ],
+      "sql": [
+        "group_assignments"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        49,
+        51
+      ]
+    },
+    "start-license-groups": {
+      "module": "dog_names",
+      "python_lines": [
+        115,
+        116
+      ],
+      "sql": [],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        52,
+        52
+      ],
+      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM licenses_unique;"
+    },
+    "repeat-license-group-updates": {
+      "module": "dog_names",
+      "python_lines": [
+        117,
+        123
+      ],
+      "sql": [
+        "license_groups_table"
+      ],
+      "excel": "`List.Generate` repeats the table joins until no group assignments change. This is an M extension beyond ordinary menu operations; it collects accepted connections and makes no new identity decisions.",
+      "excel_lines": [
+        "dog_names",
+        53,
+        64
+      ]
+    },
+    "attach-license-groups": {
+      "module": "dog_names",
+      "python_lines": [
+        125,
+        125
+      ],
+      "sql": [
+        "licenses_grouped"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        65,
+        65
+      ]
+    },
+    "estimate-individual-dogs": {
+      "module": "dog_names",
+      "python_lines": [
+        126,
+        126
+      ],
+      "sql": [
+        "licenses_in_group_order"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        66,
+        66
+      ]
+    },
+    "record-license-membership": {
+      "module": "dog_names",
+      "python_lines": [
+        127,
+        128
+      ],
+      "sql": [
+        "license_membership"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        68,
+        69
+      ]
+    },
+    "select-dog-fields": {
+      "module": "dog_names",
+      "python_lines": [
+        129,
+        129
+      ],
+      "sql": [
+        "dogs_prepared"
+      ],
+      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
+      "excel_lines": [
+        "dog_names",
+        67,
+        67
+      ]
+    }
+  },
+  "dog-baby-matching.qmd": {
+    "mark-recorded-baby-names": {
+      "module": "dog_baby_matching",
+      "python": [
+        "baby_name_recognition_reference"
+      ],
+      "python_after": "baby_name_recognition_reference.head(6)",
+      "sql": [
+        "baby_name_recognition_reference"
+      ],
+      "sql_after": "SELECT * FROM baby_name_recognition_reference LIMIT 6;",
+      "excel": "In the matching query, these steps attach or prepare the named reference while preserving the dog rows.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        2,
+        2
+      ]
+    },
+    "look-up-dog-name-recognition": {
+      "module": "dog_baby_matching",
+      "python": [
+        "dogs_with_name_lookup"
+      ],
+      "python_after": "dogs_with_name_lookup.head(6)",
+      "sql": [
+        "dogs_with_name_recognition"
+      ],
+      "sql_after": "SELECT * FROM dogs_with_name_recognition LIMIT 6;",
+      "excel": "In the matching query, these steps attach or prepare the named reference while preserving the dog rows.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        3,
+        4
+      ]
+    },
+    "mark-unmatched-dog-names": {
+      "module": "dog_baby_matching",
+      "python": [
+        "dogs_with_name_recognition"
+      ],
+      "python_after": "dogs_with_name_recognition.head(6)",
+      "sql": [],
+      "sql_after": "SELECT * FROM dogs_with_name_recognition LIMIT 6;",
+      "excel": "In the matching query, these steps attach or prepare the named reference while preserving the dog rows.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        5,
+        5
+      ]
+    },
+    "collect-top100-decades": {
+      "module": "dog_baby_matching",
+      "python": [
+        "baby_names_top100_decade_lists"
+      ],
+      "python_after": "baby_names_top100_decade_lists.head(6)",
+      "sql": [
+        "baby_names_top100_decade_lists"
+      ],
+      "sql_after": "SELECT * FROM baby_names_top100_decade_lists LIMIT 6;",
+      "excel": "In the matching query, these steps collect every matching decade into a sorted list.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        6,
+        6
+      ]
+    },
+    "attach-top100-decades": {
+      "module": "dog_baby_matching",
+      "python": [
+        "dogs_with_top100_decades"
+      ],
+      "python_after": "dogs_with_top100_decades.head(6)",
+      "sql": [
+        "dogs_with_top100_decades"
+      ],
+      "sql_after": "SELECT * FROM dogs_with_top100_decades LIMIT 6;",
+      "excel": "In the matching query, these steps attach or prepare the named reference while preserving the dog rows.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        7,
+        8
+      ]
+    },
+    "collect-peak-birth-count-decades": {
+      "module": "dog_baby_matching",
+      "python": [
+        "baby_names_peak_decade_lists"
+      ],
+      "python_after": "baby_names_peak_decade_lists.head(6)",
+      "sql": [
+        "baby_names_peak_decade_lists"
+      ],
+      "sql_after": "SELECT * FROM baby_names_peak_decade_lists LIMIT 6;",
+      "excel": "In the matching query, these steps collect every matching decade into a sorted list.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        9,
+        9
+      ]
+    },
+    "attach-peak-birth-count-decades": {
+      "module": "dog_baby_matching",
+      "python": [
+        "dogs_with_peak_decades"
+      ],
+      "python_after": "dogs_with_peak_decades.head(6)",
+      "sql": [
+        "dogs_with_peak_decades"
+      ],
+      "sql_after": "SELECT * FROM dogs_with_peak_decades LIMIT 6;",
+      "excel": "In the matching query, these steps attach or prepare the named reference while preserving the dog rows.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        10,
+        11
+      ]
+    },
+    "collect-best-rank-decades": {
+      "module": "dog_baby_matching",
+      "python": [
+        "baby_names_best_rank_decade_lists"
+      ],
+      "python_after": "baby_names_best_rank_decade_lists.head(6)",
+      "sql": [
+        "baby_names_best_rank_decade_lists"
+      ],
+      "sql_after": "SELECT * FROM baby_names_best_rank_decade_lists LIMIT 6;",
+      "excel": "In the matching query, these steps collect every matching decade into a sorted list.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        12,
+        12
+      ]
+    },
+    "attach-best-rank-decades": {
+      "module": "dog_baby_matching",
+      "python": [
+        "dogs_with_ranked_decades"
+      ],
+      "python_after": "dogs_with_ranked_decades.head(6)",
+      "sql": [
+        "dogs_with_ranked_decades"
+      ],
+      "sql_after": "SELECT * FROM dogs_with_ranked_decades LIMIT 6;",
+      "excel": "In the matching query, these steps attach or prepare the named reference while preserving the dog rows.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        13,
+        14
+      ]
+    },
+    "name-average-baby-year-for-matching": {
+      "module": "dog_baby_matching",
+      "python": [
+        "baby_name_average_year_reference"
+      ],
+      "python_after": "baby_name_average_year_reference.head(6)",
+      "sql": [],
+      "sql_after": "SELECT * FROM baby_names_average_birth_year LIMIT 6;",
+      "excel": "In the matching query, these steps attach or prepare the named reference while preserving the dog rows.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        15,
+        16
+      ]
+    },
+    "finish-dog-baby-name-measures": {
+      "module": "dog_baby_matching",
+      "python": [
+        "dogs_with_baby_name_measures"
+      ],
+      "python_after": "dogs_with_baby_name_measures.head(6)",
+      "sql": [
+        "dogs_with_baby_name_measures"
+      ],
+      "sql_after": "SELECT * FROM dogs_with_baby_name_measures LIMIT 6;",
+      "excel": "In the matching query, these steps attach or prepare the named reference while preserving the dog rows.",
+      "excel_lines": [
+        "dogs_with_baby_name_measures",
+        15,
+        16
+      ]
+    }
+  },
+  "income-areas.qmd": {
+    "read-zip-crosswalk": {
+      "module": "income_areas",
+      "python_lines": [
+        2,
+        8
+      ],
+      "sql": [
+        "zip_crosswalk"
+      ],
+      "sql_after": "SELECT * FROM zip_crosswalk LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        2,
+        7
+      ],
+      "sql_before": "INSTALL excel;\nLOAD excel;"
+    },
+    "flag-nyc-zips": {
+      "module": "income_areas",
+      "python_lines": [
+        9,
+        17
+      ],
+      "sql": [
+        "nyc_prefixes",
+        "zip_with_boroughs",
+        "zip_areas"
+      ],
+      "sql_after": "SELECT * FROM zip_areas LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        8,
+        13
+      ]
+    },
+    "read-saved-census-income": {
+      "module": "income_areas",
+      "python_lines": [
+        19,
+        21
+      ],
+      "sql": [
+        "income_json_rows",
+        "income_json_headers",
+        "income_json_cells"
+      ],
+      "sql_after": "SELECT * FROM income_json_cells LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        14,
+        15
+      ],
+      "sql_before": "INSTALL json;\nLOAD json;"
+    },
+    "select-income-fields": {
+      "module": "income_areas",
+      "python_lines": [
+        22,
+        22
+      ],
+      "sql": [
+        "income_fields"
+      ],
+      "sql_after": "SELECT * FROM income_fields LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        16,
+        17
+      ]
+    },
+    "convert-income-amounts": {
+      "module": "income_areas",
+      "python_lines": [
+        23,
+        23
+      ],
+      "sql": [
+        "income_numbers"
+      ],
+      "sql_after": "SELECT * FROM income_numbers LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        18,
+        18
+      ]
+    },
+    "clean-income-special-values": {
+      "module": "income_areas",
+      "python_lines": [
+        24,
+        29
+      ],
+      "sql": [
+        "income_with_status",
+        "income_clean"
+      ],
+      "sql_after": "SELECT * FROM income_clean LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        19,
+        20
+      ]
+    },
+    "describe-income-precision": {
+      "module": "income_areas",
+      "python_lines": [
+        30,
+        35
+      ],
+      "sql": [
+        "income_with_precision",
+        "area_income"
+      ],
+      "sql_after": "SELECT * FROM area_income LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        21,
+        23
+      ]
+    },
+    "assign-area-income-bands": {
+      "module": "income_areas",
+      "python_lines": [
+        36,
+        40
+      ],
+      "sql": [
+        "area_income_grouped"
+      ],
+      "sql_after": "SELECT * FROM area_income_grouped LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        24,
+        24
+      ]
+    },
+    "prepare-zip-income": {
+      "module": "income_areas",
+      "python_lines": [
+        41,
+        41
+      ],
+      "sql": [
+        "zip_income"
+      ],
+      "sql_after": "SELECT * FROM zip_income LIMIT 6;",
+      "excel": "These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.",
+      "excel_lines": [
+        "zip_income",
+        25,
+        27
+      ]
+    }
+  },
+  "final-analysis.qmd": {
+    "attach-income-to-dogs": {
+      "module": "final_analysis",
+      "python_lines": [
+        2,
+        5
+      ],
+      "sql": [
+        "dogs_with_income"
+      ],
+      "sql_after": "SELECT * FROM dogs_with_income LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        2,
+        3
+      ]
+    },
+    "describe-dog-geographic-coverage": {
+      "module": "final_analysis",
+      "python_lines": [
+        6,
+        8
+      ],
+      "sql": [
+        "dogs_for_coverage_report"
+      ],
+      "sql_after": "SELECT * FROM dogs_for_coverage_report LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        4,
+        4
+      ]
+    },
+    "summarize-dog-income-coverage": {
+      "module": "final_analysis",
+      "python_lines": [
+        9,
+        9
+      ],
+      "sql": [
+        "dog_income_coverage"
+      ],
+      "sql_after": "SELECT * FROM dog_income_coverage LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        5,
+        5
+      ]
+    },
+    "preview-income-comparison-selection": {
+      "module": "final_analysis",
+      "python_lines": [
+        10,
+        15
+      ],
+      "sql": [
+        "coverage_treatments",
+        "income_comparison_selection"
+      ],
+      "sql_after": "SELECT * FROM income_comparison_selection LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        6,
+        7
+      ]
+    },
+    "select-nyc-dogs-for-comparison": {
+      "module": "final_analysis",
+      "python_lines": [
+        16,
+        16
+      ],
+      "sql": [],
+      "sql_after": "SELECT * FROM dogs_with_income WHERE in_nyc LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        8,
+        8
+      ]
+    },
+    "select-dogs-with-income-information": {
+      "module": "final_analysis",
+      "python_lines": [
+        17,
+        17
+      ],
+      "sql": [
+        "dogs_for_income_comparison"
+      ],
+      "sql_after": "SELECT * FROM dogs_for_income_comparison LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        8,
+        8
+      ]
+    },
+    "count-income-band-dogs": {
+      "module": "final_analysis",
+      "python_lines": [
+        18,
+        18
+      ],
+      "sql": [
+        "income_group_dog_counts"
+      ],
+      "sql_after": "SELECT * FROM income_group_dog_counts LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        9,
+        9
+      ]
+    },
+    "expand-dog-top100-decades": {
+      "module": "final_analysis",
+      "python_lines": [
+        20,
+        21
+      ],
+      "sql": [
+        "dog_decade_matches"
+      ],
+      "sql_after": "SELECT * FROM dog_decade_matches LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        10,
+        12
+      ]
+    },
+    "count-dog-top100-decades": {
+      "module": "final_analysis",
+      "python_lines": [
+        22,
+        22
+      ],
+      "sql": [
+        "income_group_decade_counts"
+      ],
+      "sql_after": "SELECT * FROM income_group_decade_counts LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        13,
+        13
+      ]
+    },
+    "calculate-income-decade-shares": {
+      "module": "final_analysis",
+      "python_lines": [
+        23,
+        24
+      ],
+      "sql": [
+        "income_group_decade_shares"
+      ],
+      "sql_after": "SELECT * FROM income_group_decade_shares LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        14,
+        15
+      ]
+    },
+    "summarize-income-name-recognition": {
+      "module": "final_analysis",
+      "python_lines": [
+        25,
+        26
+      ],
+      "sql": [
+        "income_group_recognition_counts",
+        "income_group_recognition_shares"
+      ],
+      "sql_after": "SELECT * FROM income_group_recognition_shares LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        16,
+        17
+      ]
+    },
+    "select-dogs-with-average-name-year": {
+      "module": "final_analysis",
+      "python_lines": [
+        28,
+        28
+      ],
+      "sql": [
+        "dogs_with_average_name_year"
+      ],
+      "sql_after": "SELECT * FROM dogs_with_average_name_year LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        18,
+        18
+      ]
+    },
+    "summarize-average-name-year-by-income": {
+      "module": "final_analysis",
+      "python_lines": [
+        29,
+        32
+      ],
+      "sql": [
+        "income_group_average_years"
+      ],
+      "sql_after": "SELECT * FROM income_group_average_years LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        19,
+        20
+      ]
+    },
+    "select-recognized-dogs-for-peak-comparisons": {
+      "module": "final_analysis",
+      "python_lines": [
+        34,
+        37
+      ],
+      "sql": [
+        "recognized_dog_counts",
+        "income_decade_grid"
+      ],
+      "sql_after": "SELECT * FROM income_decade_grid LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        21,
+        24
+      ]
+    },
+    "count-peak-birth-count-decades-by-income": {
+      "module": "final_analysis",
+      "python_lines": [
+        38,
+        41
+      ],
+      "sql": [
+        "dog_peak_decade_matches",
+        "peak_counts",
+        "income_peak_decade_shares"
+      ],
+      "sql_after": "SELECT * FROM income_peak_decade_shares LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        25,
+        30
+      ]
+    },
+    "count-highest-ranked-decades-by-income": {
+      "module": "final_analysis",
+      "python_lines": [
+        42,
+        45
+      ],
+      "sql": [
+        "dog_highest_rank_decade_matches",
+        "rank_counts",
+        "income_highest_rank_decade_shares"
+      ],
+      "sql_after": "SELECT * FROM income_highest_rank_decade_shares LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        31,
+        36
+      ]
+    },
+    "summarize-tied-peak-decades": {
+      "module": "final_analysis",
+      "python_lines": [
+        47,
+        54
+      ],
+      "sql": [
+        "matches_per_dog",
+        "income_decade_tie_counts",
+        "income_decade_tie_summary"
+      ],
+      "sql_after": "SELECT * FROM income_decade_tie_summary LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        37,
+        42
+      ]
+    },
+    "count-names-behind-1920s-peak": {
+      "module": "final_analysis",
+      "python_lines": [
+        55,
+        56
+      ],
+      "sql": [
+        "names_behind_1920s_peak"
+      ],
+      "sql_after": "SELECT * FROM names_behind_1920s_peak LIMIT 6;",
+      "excel": "The `final_analysis` query uses these applied steps. Counts are calculated before expanding decade lists so the denominator remains the selected dogs.",
+      "excel_lines": [
+        "final_analysis",
+        43,
+        44
+      ]
+    },
+    "summarize-name-year-by-zcta": {
+      "module": "final_analysis",
+      "python_lines": [
+        58,
+        59
+      ],
+      "sql": [
+        "area_name_years"
+      ],
+      "sql_after": "SELECT * FROM area_name_years LIMIT 6;",
+      "excel": "These applied steps summarize areas and fit the equal-dog-weighted line. Capped-income areas stay separate from the numeric-income fit.",
+      "excel_lines": [
+        "final_analysis",
+        45,
+        45
+      ]
+    },
+    "separate-numeric-and-capped-area-incomes": {
+      "module": "final_analysis",
+      "python_lines": [
+        60,
+        61
+      ],
+      "sql": [
+        "areas_with_numeric_income",
+        "areas_with_capped_income"
+      ],
+      "sql_after": "SELECT * FROM areas_with_capped_income LIMIT 6;",
+      "excel": "These applied steps summarize areas and fit the equal-dog-weighted line. Capped-income areas stay separate from the numeric-income fit.",
+      "excel_lines": [
+        "final_analysis",
+        46,
+        47
+      ]
+    },
+    "fit-equal-dog-income-line": {
+      "module": "final_analysis",
+      "python_lines": [
+        62,
+        70
+      ],
+      "sql": [
+        "areas_for_regression",
+        "income_line_coefficients"
+      ],
+      "sql_after": "SELECT * FROM income_line_coefficients LIMIT 6;",
+      "excel": "These applied steps summarize areas and fit the equal-dog-weighted line. Capped-income areas stay separate from the numeric-income fit.",
+      "excel_lines": [
+        "final_analysis",
+        48,
+        58
+      ]
+    },
+    "calculate-fitted-area-name-years": {
+      "module": "final_analysis",
+      "python_lines": [
+        71,
+        72
+      ],
+      "sql": [
+        "income_line_values"
+      ],
+      "sql_after": "SELECT * FROM income_line_values LIMIT 6;",
+      "excel": "These applied steps summarize areas and fit the equal-dog-weighted line. Capped-income areas stay separate from the numeric-income fit.",
+      "excel_lines": [
+        "final_analysis",
+        59,
+        59
+      ]
+    }
+  }
+}
