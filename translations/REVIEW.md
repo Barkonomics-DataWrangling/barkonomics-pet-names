@@ -9,10 +9,11 @@ The translations preserve the current R rules. They do not establish collaborato
 - **List expansion:** pandas keeps a missing placeholder when exploding an absent decade list. The translation removes that placeholder after expansion, while keeping the dog in the previously calculated denominator.
 - **Weighted regression:** Python uses weighted least squares on area averages with recognized-dog counts as weights. SQL computes the equivalent individual-dog slope. Excel expresses the weighted slope through weighted means, cross-products and squared deviations. Capped-income areas remain outside the numeric fit and inside the band comparisons.
 
-## Open implementation checks
-- Excel's project privacy option currently disallows combining sources. Both income input imports work separately, while the combined query reports incompatible source privacy levels. Enabling source combination is awaiting Aslan's explicit approval; no privacy setting has been changed.
-- Native Excel has saved all 96,810 prepared dogs, with every output field independently verified against R. All 100,105 source-license memberships also match R exactly. All seven baby-reference counts are saved and match. All 99,538 weighted average years match R within 1e-9 year. The other baby-reference contents, matching, income and comparison outputs remain unverified; counts alone do not establish row-level equivalence.
+## Verification and remaining review
+- Workbook source combination is enabled with explicit approval. All 41,061 native ZIP-income rows and ten columns match R.
+- Native Excel has saved all 96,810 prepared dogs, with every output field independently verified against R. All 100,105 source-license memberships also match R exactly. All seven baby-reference counts are saved and match. All 99,538 weighted average years match R within 1e-9 year. All seven baby-reference contents pass full-row comparison, including the 1,990,503 annual records. All 17 matching/income/analysis tables and the regression slope pass full-row native Excel comparison with R. Combined queries use verified native preparation outputs; R references are read only by the external checker.
 - The assembled HTML and all four standalone preparation/matching notebooks execute successfully. The assembled framework tabs passed a browser spot check. Explanatory charts can use the verified R summary data; their drawing code need not be duplicated in every framework.
+- The workbook preserves complete results in compressed verification sheets. Sequential refresh of preparation before the combined check is documented; presentation-sheet layout and fresh-machine source paths remain submission considerations.
 - Confirm how much of the advanced grouping machinery to explain live during the interview. The implementation preserves the agreed rules; simplifying the research rules is a separate decision.
 
 ## Existing collaboration decisions
