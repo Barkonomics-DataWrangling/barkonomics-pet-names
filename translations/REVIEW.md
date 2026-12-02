@@ -12,7 +12,7 @@ The translations preserve the current R rules. They do not establish collaborato
 ## Open implementation checks
 - Excel's project privacy option currently disallows combining sources. Both income input imports work separately, while the combined query reports a gateway requirement. Enabling source combination is awaiting Aslan's explicit approval; no privacy setting has been changed.
 - Native Excel must refresh the derived reference, consolidation, matching, income and comparison outputs before we claim workbook equivalence. The annual-source count has refreshed successfully, and the query editor has calculated matching counts for all seven baby-name references; counts alone do not establish row-level equivalence.
-- Verify standalone notebook execution. The assembled HTML executes successfully and its framework tabs passed a browser spot check. Explanatory charts can use the verified R summary data; their drawing code need not be duplicated in every framework.
+- The assembled HTML and all four standalone preparation/matching notebooks execute successfully. The assembled framework tabs passed a browser spot check. Explanatory charts can use the verified R summary data; their drawing code need not be duplicated in every framework.
 - Confirm how much of the advanced grouping machinery to explain live during the interview. The implementation preserves the agreed rules; simplifying the research rules is a separate decision.
 
 ## Existing collaboration decisions

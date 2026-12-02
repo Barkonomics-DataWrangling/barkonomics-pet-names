@@ -7,7 +7,7 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("output", type=Path)
 parser.add_argument("--result", default="baby_checks")
-parser.add_argument("--scope", choices=["baby", "all"], default="all")
+parser.add_argument("--scope", choices=["baby", "dog", "income", "all"], default="all")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 queries = root / "translations/excel/queries"
@@ -18,6 +18,16 @@ def source_expression(name):
     expression = expression.replace("Folder.Files(SourceFolder)", f"Folder.Files({json.dumps(str(root / 'data/raw/ssa'))})")
     expression = re.sub(r'ProjectFolder & "([^"]+)"', lambda match: json.dumps(str(root) + match[1]), expression)
     return expression
+if args.scope in {"dog", "income"}:
+    query_name = "dog_names" if args.scope == "dog" else "zip_income"
+    expression = source_expression(query_name)
+    if args.scope == "dog" and args.result != "record":
+        result = "dogs_prepared" if args.result == "baby_checks" else args.result
+        expression = "let\n    DogOutputs = (\n" + expression + "\n    ),\n    Result = DogOutputs[" + result + "]\nin\n    Result"
+    args.output.write_text(expression + "\n")
+    print(args.output)
+    raise SystemExit(0)
+
 baby_names = [
     "baby_names_yearly_prepared", "baby_names_rank_by_decade_prepared",
     "baby_names_top100_by_decade_prepared", "all_distinct_baby_names",
