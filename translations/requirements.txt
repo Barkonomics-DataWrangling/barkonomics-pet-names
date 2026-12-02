@@ -1,0 +1,4 @@
+pandas>=3.0,<4
+openpyxl>=3.1,<4
+statsmodels>=0.15,<0.16
+duckdb>=1.5,<3

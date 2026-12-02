@@ -33,3 +33,19 @@ python translations/validation/check_dog_names.py /tmp/barkonomics-dog-parity
 ```
 
 On December 2, both translations matched R's 96,810 prepared dogs, all 100,105 eligible source memberships, 99,312 distinct-license group assignments, 62 accepted term revisions, 2,323 same-ZIP candidates, 141 reviewed cross-ZIP candidates, 170 cross-ZIP priority decisions and 2,440 accepted continuation links. All record/decision comparisons are exact. The missing-name summary's counts match exactly; its proportions allow 1e-15 absolute tolerance for CSV floating-point serialization. Tests compare every row, not only these counts. Excel dog preparation remains outstanding.
+
+## Matching, income and analysis
+Run the complete Python workflow with `python translations/python/run_workflow.py`. Install `translations/requirements.txt` in an isolated environment first. The runner only executes the visible modules in dependency order; transformations remain in those files. It requires pandas 3, openpyxl for reading the source crosswalk, and statsmodels for the weighted regression.
+
+For SQL, execute `dog_names.sql`, `baby_names.sql`, `dog_baby_matching.sql`, `income_areas.sql` and `final_analysis.sql` in that order in one DuckDB connection. Install DuckDB's official `excel` and `json` extensions once. SQL reads the workbook and JSON directly. Blank workbook ZCTAs are explicitly converted to NULL, matching R's readxl behavior.
+
+Both implementations collect ordered decade lists before joining to dogs. Python's `explode()` retains a missing placeholder when a list is absent, so the comparison explicitly removes that placeholder after expansion. Denominators are counted beforehand. SQL `unnest()` naturally produces no rows for a missing list. Neither path excludes unrecognized dogs from the all-dog denominator.
+
+The Python regression uses [statsmodels' formula interface](https://www.statsmodels.org/stable/generated/statsmodels.formula.api.wls.html) with recognized-dog counts as area weights. SQL fits the equivalent line on individual recognized dogs using `regr_slope` and `regr_intercept`. Capped areas remain in income-band comparisons and their separate scatterplot data, but do not supply numeric incomes to either fit. No p-value or confidence interval is added.
+
+```sh
+Rscript translations/validation/export_analysis_reference.R /tmp/barkonomics-analysis-parity
+python translations/validation/check_analysis.py /tmp/barkonomics-analysis-parity
+```
+
+This check executes the original R preparation, matching, income and selected analysis chunks, then independently executes the SQL files and Python modules. JSON preserves the decade lists for comparison. Keys, categories, counts and list contents must match exactly; calculated floating-point measures allow 1e-8 absolute error. Native Excel verification and final report tabs are separate unfinished tasks.
