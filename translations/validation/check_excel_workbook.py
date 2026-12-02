@@ -42,5 +42,13 @@ for name, actual_count in counts.items():
     assert actual_count == expected_count, (name, actual_count, expected_count)
     print(f"PASS native Excel count only: {name}: {actual_count:,}")
 assert len(counts) == 7, "The workbook must contain all seven reference counts"
-print("Baby row contents, income and analysis require separate verification.")
+average_rows = workbook["baby_average_year"].values
+average_columns = next(average_rows)
+averages = pd.DataFrame(average_rows, columns=average_columns).sort_values("name").reset_index(drop=True)
+expected_averages = pd.read_csv(args.baby_reference_directory / "r_baby_names_average_birth_year.csv", keep_default_na=False).sort_values("name").reset_index(drop=True)
+assert set(average_columns) == set(expected_averages.columns), "Average-year columns differ from R"
+pd.testing.assert_series_equal(averages["name"], expected_averages["name"], check_dtype=False)
+pd.testing.assert_series_equal(averages["average_birth_year"], expected_averages["average_birth_year"], check_dtype=False, check_exact=False, rtol=0, atol=1e-9)
+print(f"PASS native Excel: {len(averages):,} weighted average years match R within 1e-9 year")
+print("Other baby row contents, income and analysis require separate verification.")
 workbook.close()

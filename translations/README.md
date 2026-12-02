@@ -63,4 +63,6 @@ Read the saved native workbook checks with:
 python translations/validation/check_excel_workbook.py translations/excel/Barkonomics-translations.xlsx /tmp/barkonomics-dog-parity /tmp/barkonomics-baby-parity
 ```
 
+The native `baby_average_year` worksheet contains all 99,538 weighted average years; each name and value matches R within 1e-9 year. Other baby-reference row contents remain unverified.
+
 The workbook is a verification checkpoint, not a completed four-framework deliverable. Its Read me sheet identifies the verified outputs, pending checks and local source-path requirements. The ZIP-income query is present but its refresh is blocked by Excel's source privacy settings.
