@@ -51,6 +51,20 @@ python translations/validation/check_analysis.py /tmp/barkonomics-analysis-parit
 This check executes the original R preparation, matching, income and selected analysis chunks, then independently executes the SQL files and Python modules. JSON preserves the decade lists for comparison. Keys, categories, counts and list contents must match exactly; calculated floating-point measures allow 1e-8 absolute error. Native Excel verification remains unfinished. All 661 chunks of the assembled report execute successfully, and its 88 framework tabsets have been checked for valid rendering; a browser spot check confirmed language switching and contained code scrolling.
 
 ## Native Excel verification
+For a lossless comparison without placing the two-million-row annual table on a worksheet, generate a verification-only query:
+
+```sh
+python translations/validation/build_excel_baby_export.py /tmp/barkonomics-baby-export.txt
+```
+
+Paste it into a native blank query named `baby_verification_export`, refresh, and save. It reads the original SSA source folder and exports every row of all seven reference outputs in compressed JSON pages. No R reference enters the Excel calculation. The export uses Microsoft’s [Table.Split](https://learn.microsoft.com/en-us/powerquery-m/table-split) and [Binary.Compress](https://learn.microsoft.com/en-us/powerquery-m/binary-compress), with a guard against Excel’s cell-length limit. This is verification plumbing, separate from the course walkthrough and production transformations.
+
+```sh
+python translations/validation/check_excel_baby_export.py translations/excel/Barkonomics-translations.xlsx /tmp/barkonomics-baby-parity
+```
+
+The checker requires every output and every numbered page, reconstructs all rows, verifies schemas and row multiplicities, and compares values against R. Integer/text outputs must match exactly; weighted average years allow 1e-9 year absolute error. The native export refresh is currently being verified.
+
 `validation/build_excel_baby_check.py REFERENCE_DIRECTORY OUTPUT.txt` builds a Power Query check after `export_baby_reference.R` creates its CSV references. Paste the generated query into the native editor. It independently prepares the original SSA sources, then compares exact row multiplicities for six outputs and name-keyed average years with 1e-9 tolerance. Each result must have equal actual/expected row counts and zero mismatched keys. The R CSVs are test references only; they never supply production calculations. This native comparison has been authored but has not yet run successfully.
 
 Mac Excel may require selecting each local file in its source dialog to establish file access. The income workbook and JSON imports were verified separately. The combined query reports incompatible source privacy levels while the project privacy setting disallows source combination. Changing that setting is awaiting explicit approval.
