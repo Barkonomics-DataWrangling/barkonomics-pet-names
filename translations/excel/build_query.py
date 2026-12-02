@@ -23,7 +23,13 @@ if args.scope in {"dog", "income"}:
     expression = source_expression(query_name)
     if args.scope == "dog" and args.result != "record":
         result = "dogs_prepared" if args.result == "baby_checks" else args.result
-        expression = "let\n    DogOutputs = (\n" + expression + "\n    ),\n    Result = DogOutputs[" + result + "]\nin\n    Result"
+        output_steps = {
+            "dogs_prepared": "Prepared", "license_membership": "Membership",
+            "license_groups_table": "FinalGroups", "accepted_term_changes": "AcceptedRevisions",
+            "accepted_license_links": "AcceptedLinks",
+        }
+        # Keep every named transformation visible in Excel's Applied Steps pane.
+        expression = expression.rsplit("\nin\n", 1)[0] + "\nin\n    " + output_steps[result]
     args.output.write_text(expression + "\n")
     print(args.output)
     raise SystemExit(0)

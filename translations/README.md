@@ -6,7 +6,7 @@ Run commands from the repository root. The R notebooks remain the reference impl
 
 `sql/baby_names.sql` reads the saved files directly in DuckDB. Execute the statements in order from the repository root. Named tables expose import, formatting, aggregation, ranking and selection as separate steps. The validation runner executes this file through R's DBI/DuckDB connection; none of the SQL input tables are supplied by R.
 
-`excel/queries/` contains one Power Query M source per named reference. Create a text parameter named `SourceFolder` pointing to the checkout's `data/raw/ssa` directory. Import the annual query first, then the ranked query, then the remaining references. Keep the annual query connection-only because its 1,990,503 rows exceed a worksheet's limit. The other outputs fit on worksheets. The native workbook is `excel/Barkonomics-translations.xlsx`. Its annual-source check has refreshed and been saved. The query editor has also calculated all seven reference counts, matching R; loading that check into the workbook and row-level verification remain in progress.
+`excel/queries/` contains one Power Query M source per named reference. Create a text parameter named `SourceFolder` pointing to the checkout's `data/raw/ssa` directory. Import the annual query first, then the ranked query, then the remaining references. Keep the annual query connection-only because its 1,990,503 rows exceed a worksheet's limit. The other outputs fit on worksheets. The native workbook is `excel/Barkonomics-translations.xlsx`. Its annual-source check and all seven matching reference counts have refreshed and been saved. Baby-reference row-level verification remains in progress.
 
 The Power Query steps correspond to [folder import](https://learn.microsoft.com/en-us/power-query/connectors/folder), [grouping](https://learn.microsoft.com/en-us/powerquery-m/table-group), merging and [indexing](https://learn.microsoft.com/en-us/powerquery-m/table-addindexcolumn). Within-decade ranking requires an index inside each group. The sorted nested tables make that reset explicit. Alphabetical ties must be checked against R after native refresh; do not assume the host's text collation is equivalent.
 
@@ -32,7 +32,7 @@ Rscript translations/validation/export_dog_reference.R /tmp/barkonomics-dog-pari
 python translations/validation/check_dog_names.py /tmp/barkonomics-dog-parity
 ```
 
-On December 2, both translations matched R's 96,810 prepared dogs, all 100,105 eligible source memberships, 99,312 distinct-license group assignments, 62 accepted term revisions, 2,323 same-ZIP candidates, 141 reviewed cross-ZIP candidates, 170 cross-ZIP priority decisions and 2,440 accepted continuation links. All record/decision comparisons are exact. The missing-name summary's counts match exactly; its proportions allow 1e-15 absolute tolerance for CSV floating-point serialization. Tests compare every row, not only these counts. The Excel dog query is written; native refresh and equivalence checks remain outstanding.
+On December 2, both translations matched R's 96,810 prepared dogs, all 100,105 eligible source memberships, 99,312 distinct-license group assignments, 62 accepted term revisions, 2,323 same-ZIP candidates, 141 reviewed cross-ZIP candidates, 170 cross-ZIP priority decisions and 2,440 accepted continuation links. All record/decision comparisons are exact. The missing-name summary's counts match exactly; its proportions allow 1e-15 absolute tolerance for CSV floating-point serialization. Tests compare every row, not only these counts. The native Excel dog query has refreshed and been saved. Independent workbook readback matches all 96,810 prepared dogs and every output field exactly. Source-membership and link-decision verification remain outstanding.
 
 ## Matching, income and analysis
 Run the complete Python workflow with `python translations/python/run_workflow.py`. Install `translations/requirements.txt` in an isolated environment first. The runner only executes the visible modules in dependency order; transformations remain in those files. It requires pandas 3, openpyxl for reading the source crosswalk, and statsmodels for the weighted regression.
@@ -56,3 +56,11 @@ This check executes the original R preparation, matching, income and selected an
 Mac Excel may require selecting each local file in its source dialog to establish file access. The income workbook and JSON imports were verified separately. The combined query currently reports a gateway requirement while the project privacy setting disallows source combination. Changing that setting is awaiting explicit approval.
 
 The assembled report and standalone `dog-names.qmd`, `baby-names.qmd`, `dog-baby-matching.qmd` and `income-areas.qmd` all rendered successfully with the translation runtime. Set `RETICULATE_PYTHON` to the Python environment containing `translations/requirements.txt` when rendering. `excel/build_query.py --scope dog` and `--scope income` produce standalone query text for isolating native refresh checks.
+
+Read the saved native workbook checks with:
+
+```sh
+python translations/validation/check_excel_workbook.py translations/excel/Barkonomics-translations.xlsx /tmp/barkonomics-dog-parity /tmp/barkonomics-baby-parity
+```
+
+The workbook is a verification checkpoint, not a completed four-framework deliverable. Its Read me sheet identifies the verified outputs, pending checks and local source-path requirements. The ZIP-income query is present but its refresh is blocked by Excel's source privacy settings.
