@@ -89,3 +89,6 @@ The import details, pandas per-group counter and Power Query per-group index are
 - Excel: establish a refreshable workbook and verify all query outputs natively; inspect alphabetical collation for tied birth counts. Keep the annual table connection-only.
 - Report environment: the first Python parity run used pandas 2.2.3. Re-run with the course-required pandas 3 environment when integrating executable report tabs.
 - Collaborator feedback may amend the R consolidation baseline; translations must track any explicitly accepted changes rather than treat current implementation as joint approval.
+
+## Dog grouping translation
+Python repeats the same table lookups as R. SQL uses a recursive CTE that starts at licenses without an incoming assignment and repeatedly joins the accepted assignment table to carry the root group forward. This preserves the R group labels and every source membership in the current snapshot. It is a necessary SQL extension to explain, not a claim that recursive queries appeared in the introductory lessons. Native Excel query authoring remains under investigation; the artifact workbook library did not expose a documented Power Query creation operation in the targeted help lookup.

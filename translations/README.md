@@ -21,3 +21,15 @@ python translations/validation/check_baby_names.py /tmp/barkonomics-baby-parity
 The R runner executes the actual preparation chunks in `baby-names.qmd`, excluding charts, and independently runs the SQL source. Python then executes its own preparation and compares both translations with R. Every output row and column is checked after sorting, including duplicate annual rows and all tied decades. Integer and text values must match exactly. Weighted average years use an absolute tolerance of 0.000000001 year. Storage-type differences are permitted where their values agree.
 
 On December 2, Python and DuckDB passed all seven comparisons: 1,990,503 annual rows; 328,552 ranked name/decade rows; 1,400 top-100 pairs; 99,538 distinct names; 103,069 peak-count pairs; 99,595 highest-rank pairs; and 99,538 weighted averages. This does not verify Excel or the later dog/income stages.
+
+## Dog preparation
+`python/dog_names.py` and `sql/dog_names.sql` independently read the saved dog CSV. They apply the same missing-name and age exclusions, formatting, exact-copy removal, term-revision priority, same-ZIP competition checks, cross-ZIP competition checks, grouping and earliest-record selection as R.
+
+Python repeats visible merge/update steps until group numbers stop changing. SQL uses a recursive query: start with licenses that receive no assignment, then repeatedly join their assigned successors to pass along the root group number. This is an extension beyond the introductory SQL operations and needs explanation in the report. Neither operation decides which links qualify; matching decisions are complete before grouping.
+
+```sh
+Rscript translations/validation/export_dog_reference.R /tmp/barkonomics-dog-parity
+python translations/validation/check_dog_names.py /tmp/barkonomics-dog-parity
+```
+
+On December 2, both translations matched R's 96,810 prepared dogs, all 100,105 eligible source memberships, 99,312 distinct-license group assignments, 62 accepted term revisions, 2,323 same-ZIP candidates, 141 reviewed cross-ZIP candidates, 170 cross-ZIP priority decisions and 2,440 accepted continuation links. All record/decision comparisons are exact. The missing-name summary's counts match exactly; its proportions allow 1e-15 absolute tolerance for CSV floating-point serialization. Tests compare every row, not only these counts. Excel dog preparation remains outstanding.
