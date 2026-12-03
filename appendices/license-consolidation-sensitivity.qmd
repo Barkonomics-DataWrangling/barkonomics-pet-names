@@ -349,3 +349,78 @@ The 16 displayed licenses all record TEDDY, male, born in 2022, Shih Tzu Crossbr
 The five-day correction setting does not change this TEDDY example. A wider window can reveal competing candidates and leave more licenses separate. That does not demonstrate that there are more real dogs; it shows that our estimate depends on the matching assumptions. Equally, two rules returning 14 need not have combined the same records.
 
 We keep the rule simple and report those differences. The records do not establish whether the true number is 14, 16 or something else. The retained-source grid lets us see which licenses each rule combines rather than relying on the total alone.
+
+## Search all earlier licenses within each group
+This post-submission comparison starts from the distinct licenses prepared above. For each license, search the earlier issue dates within its name, sex, birth year and breed group. A same-ZIP expiry change qualifies within 14 days if the expiry dates differ. A renewal must extend the expiry and start within 30 days either side of the earlier expiry in the same ZIP, or seven days across ZIPs. Both rules require observed ZIPs.
+
+Sort once so each license initially points to itself and an earlier row position always means an earlier observed license (with source row breaking ties). Save the row positions belonging to each group.
+
+```{r}
+licenses_unique |>
+  arrange(license_issue_date, source_row_id) |>
+  mutate(first_license_position = row_number()) ->
+  rolling_licenses
+
+rolling_licenses |>
+  group_by(name, sex, birth_year, breed) |>
+  group_rows() ->
+  license_groups
+```
+
+A single-license group already has its assignment. In larger groups, each qualifying earlier license carries the first position of its estimated dog. If several dogs qualify, choose the earliest of those positions. An earlier license can support more than one later license.
+
+```{r}
+for (group_positions in license_groups[lengths(license_groups) > 1]) {
+  for (current_position in group_positions[-1]) {
+    current_license <- rolling_licenses[current_position, ]
+
+    rolling_licenses[group_positions, ] |>
+      filter(license_issue_date < current_license$license_issue_date) |>
+      mutate(
+        same_zip = zipcode == current_license$zipcode,
+        time_between_issues = current_license$license_issue_date - license_issue_date,
+        time_from_expiry = current_license$license_issue_date - license_expiry_date,
+        expiry_changed = current_license$license_expiry_date != license_expiry_date,
+        expiry_extended = current_license$license_expiry_date > license_expiry_date
+      ) |>
+      mutate(
+        days_between_issues = as.numeric(time_between_issues, units = "days"),
+        days_from_expiry = as.numeric(time_from_expiry, units = "days"),
+        renewal_window_days = if_else(same_zip, 30, 7),
+        expiry_change = same_zip & days_between_issues <= 14 & expiry_changed,
+        renewal = abs(days_from_expiry) <= renewal_window_days & expiry_extended
+      ) |>
+      filter(expiry_change | renewal) ->
+      qualifying_licenses
+
+    if (nrow(qualifying_licenses) > 0) {
+      rolling_licenses$first_license_position[current_position] <- min(qualifying_licenses$first_license_position)
+    }
+  }
+}
+
+rolling_licenses |>
+  mutate(dog_id = source_row_id[first_license_position]) ->
+  rolling_license_membership
+
+rolling_license_membership |>
+  slice_head(n = 1, by = dog_id) ->
+  rolling_dogs
+```
+
+### What changes in the 2024 extract?
+All three rules start with 99,312 distinct licenses. The income difference compares the lowest and highest bands’ mean baby-name years among dogs with a recorded name year.
+
+| Matching rule | Estimated dogs | Dogs in income comparison | Mean name year difference |
+| --- | ---: | ---: | ---: |
+| Earlier all-pairs rule | 96,780 | 96,299 | 7.07 years |
+| Submitted consecutive-license rule | 97,065 | 96,584 | 7.04 years |
+| Rolling history | 96,756 | 96,275 | 7.07 years |
+
+TIFFANY illustrates why the counts differ. Three licenses record a female Pekingese born in 2013 in ZIP 11414. The first expired July 22, 2024. The next two were issued one and 19 days after that expiry. The all-pairs rule found two qualifying renewals and left both unresolved. Rolling history lets both inherit the original license’s dog ID. These records yield three estimated dogs under all-pairs and one under rolling history. The issuing records leave the reason for the two renewals uncertain.
+
+```{r}
+rolling_license_membership |>
+  filter(source_row_id %in% c(17125, 84013, 87504)) |>
+  select(source_row_id, name, zipcode, license_issue_date, license_expiry_date, dog_id)
+```
