@@ -3,12 +3,26 @@ Which names were popular in each generation? We use published U.S. birth counts 
 #### Packages and helpers
 ```{r}
 #| label: baby-preparation-setup
+#| echo: false
 library(tidyverse)
 source("helpers.R")
 ```
 
+```{r}
+#| label: baby-translation-sql-setup
+#| echo: false
+#| include: false
+source("translations/sql/setup.R")
+```
+
 #### Build the list of annual files
 The saved files follow one naming pattern: `yob1880.txt`, `yob1881.txt`, and so on. Create the years first, then use `str_glue()` to insert each year into the filename template. For the preview, tribble() places the two sequences into list-cells. Unnest both columns together to pair each year with its path, then show the first six rows.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: list-baby-name-files
 ssa_years <- 1880:2019
@@ -22,8 +36,47 @@ tribble(
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-list-baby-name-files
+#| results: asis
+import pandas as pd
+
+ssa_years = range(1880, 2020)
+
+ssa_file_paths = [f"data/raw/ssa/yob{year}.txt" for year in ssa_years]
+
+from translations.python.display_tables import show_table
+show_table(pd.DataFrame({"year": ssa_years, "source_file": ssa_file_paths}).head(6))
+```
+
+###### SQL
+
+
+
+```{sql}
+--| label: sql-preview-list-baby-name-files
+--| connection: con
+SELECT file FROM glob('data/raw/ssa/yob*.txt') ORDER BY file LIMIT 6;
+```
+
+###### Excel
+
+Use Get Data → Blank Query for the saved SSA folder. `Folder.Files` lists the filenames and contents. Keep years 1880–2019; the saved folder also contains later files. The next step shows the complete annual-file query.
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Read and stack the annual files
 Each file contains comma-separated name, sex and birth-count fields despite its `.txt` extension. Here `read_csv()` reads every path in the list and stacks the rows into one table. `col_names` supplies the three headings absent from the files. `id = "source_file"` adds the originating path to each row, allowing us to recover its year next. Names and sex are inferred as text; birth counts are numbers. The preview shows these types beneath the column names, so `show_col_types = FALSE` suppresses the duplicate console message about the import.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: read-baby-names
 ssa_raw <- read_csv(
@@ -37,8 +90,87 @@ ssa_raw |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-read-baby-names
+#| results: asis
+ssa_annual_files = []
+
+for source_file in ssa_file_paths:
+    annual_names = pd.read_csv(
+        source_file, header=None, names=["name", "sex", "births"],
+        dtype={"name": "str", "sex": "str", "births": "int64"},
+        keep_default_na=False,
+    )
+    annual_names = annual_names.assign(source_file=source_file)
+    ssa_annual_files.append(annual_names)
+
+ssa_raw = pd.concat(ssa_annual_files, ignore_index=True)
+
+from translations.python.display_tables import show_table
+show_table(ssa_raw.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-read-baby-names
+--| connection: con
+-- Run with DuckDB from the repository root. Restrict the saved files to complete decades.
+CREATE OR REPLACE TABLE ssa_raw AS
+SELECT name, sex, births, filename AS source_file
+FROM read_csv('data/raw/ssa/yob*.txt', header = false,
+              columns = {'name': 'VARCHAR', 'sex': 'VARCHAR', 'births': 'BIGINT'},
+              filename = true)
+WHERE regexp_extract(filename, 'yob([0-9]{4})', 1) BETWEEN '1880' AND '2019';
+```
+
+```{sql}
+--| label: sql-preview-read-baby-names
+--| connection: con
+SELECT * FROM ssa_raw ORDER BY source_file, births DESC LIMIT 6;
+```
+
+###### Excel
+
+Power Query reads each headerless CSV and expands its rows. Keep the annual table in the query engine: 1,990,503 rows exceed Excel's worksheet limit. The named steps below also extract the year, add the decade and format names; those operations correspond to the following walkthrough sections.
+
+![Expand the annual file contents into name, sex and births columns. The year remains attached to every row; the preview here starts with the 2000 file.](translations/excel/images/pq-baby-expand.png)
+
+```powerquery
+// Parameter SourceFolder points to this checkout's data/raw/ssa folder.
+let
+    Source = Folder.Files(SourceFolder),
+    AnnualFiles = Table.SelectRows(Source, each Text.StartsWith([Name], "yob") and [Extension] = ".txt"),
+    WithYearText = Table.AddColumn(AnnualFiles, "year", each Text.Middle([Name], 3, 4), type text),
+    WithYear = Table.TransformColumnTypes(WithYearText, {{"year", Int64.Type}}),
+    SelectedYears = Table.SelectRows(WithYear, each [year] >= 1880 and [year] <= 2019),
+    WithRows = Table.AddColumn(SelectedYears, "Rows", each Csv.Document([Content], [Delimiter=",", Columns=3, Encoding=65001, QuoteStyle=QuoteStyle.Csv])),
+    FileRows = Table.SelectColumns(WithRows, {"year", "Rows"}),
+    Expanded = Table.ExpandTableColumn(FileRows, "Rows", {"Column1", "Column2", "Column3"}, {"name", "sex", "births"}),
+    Typed = Table.TransformColumnTypes(Expanded, {{"name", type text}, {"sex", type text}, {"births", Int64.Type}}),
+    WithDecade = Table.AddColumn(Typed, "decade", each Number.IntegerDivide([year], 10) * 10, Int64.Type),
+    Uppercase = Table.TransformColumns(WithDecade, {{"name", Text.Upper, type text}}),
+    // SSA snapshot names contain no non-ASCII whitespace; remove space, tab, CR, LF and hyphen explicitly.
+    Formatted = Table.TransformColumns(Uppercase, {{"name", each Text.Remove(_, {" ", "-", "#(tab)", "#(cr)", "#(lf)"}), type text}}),
+    Prepared = Table.SelectColumns(Formatted, {"name", "sex", "year", "decade", "births"})
+in
+    Prepared
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Read the year from the filename
 `str_extract()` finds the four-digit year in each source path. The pattern `[0-9]{4}` means four consecutive digits; in our paths, such as `data/raw/ssa/yob1924.txt`, those digits are the year. `as.integer()` turns the extracted text into a number.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: prepare-baby-name-years
 ssa_raw |>
@@ -51,8 +183,60 @@ ssa_with_years |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-prepare-baby-name-years
+#| results: asis
+ssa_with_year_text = ssa_raw.assign(
+    year=ssa_raw["source_file"].str.extract(r"yob([0-9]{4})", expand=False)
+)
+
+ssa_with_years = ssa_with_year_text.assign(year=ssa_with_year_text["year"].astype("int64"))
+
+from translations.python.display_tables import show_table
+show_table(ssa_with_years[["source_file", "year"]].drop_duplicates().head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-prepare-baby-name-years
+--| connection: con
+CREATE OR REPLACE TABLE ssa_with_year_text AS
+SELECT *, regexp_extract(source_file, 'yob([0-9]{4})', 1) AS year_text FROM ssa_raw;
+
+CREATE OR REPLACE TABLE ssa_with_years AS
+SELECT name, sex, births, CAST(year_text AS INTEGER) AS year FROM ssa_with_year_text;
+```
+
+```{sql}
+--| label: sql-preview-prepare-baby-name-years
+--| connection: con
+SELECT DISTINCT year FROM ssa_with_years ORDER BY year LIMIT 6;
+```
+
+###### Excel
+
+In the annual query, `WithYearText` extracts the four characters after `yob`; `WithYear` converts them to a whole number. `SelectedYears` retains 1880–2019.
+
+```powerquery
+WithYearText = Table.AddColumn(AnnualFiles, "year", each Text.Middle([Name], 3, 4), type text),
+WithYear = Table.TransformColumnTypes(WithYearText, {{"year", Int64.Type}})
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Assign each year to a decade
 Integer division (`%/%`) keeps the whole-number part: 1924 divided by 10 gives 192. Multiplying by 10 gives the decade label 1920. Every year from 1920 through 1929 receives that label. Keep the prepared year and remove the source path from this working table.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: prepare-baby-name-decades
 ssa_with_years |>
@@ -66,8 +250,55 @@ ssa_with_decades |>
   filter(year %in% c(1880, 1889, 1890, 2019))
 ```
 
+###### Python
+
+```{python}
+#| label: py-prepare-baby-name-decades
+#| results: asis
+ssa_with_decades = (
+    ssa_with_years.assign(decade=(ssa_with_years["year"] // 10) * 10)
+    .filter(items=["name", "sex", "year", "decade", "births"])
+)
+
+from translations.python.display_tables import show_table
+show_table(ssa_with_decades[["year", "decade"]].drop_duplicates().query("year in [1880, 1889, 1890, 2019]"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-prepare-baby-name-decades
+--| connection: con
+CREATE OR REPLACE TABLE ssa_with_decades AS
+SELECT name, sex, year, (year // 10) * 10 AS decade, births FROM ssa_with_years;
+```
+
+```{sql}
+--| label: sql-preview-prepare-baby-name-decades
+--| connection: con
+SELECT DISTINCT year, decade FROM ssa_with_decades WHERE year IN (1880,1889,1890,2019) ORDER BY year;
+```
+
+###### Excel
+
+Add a Custom Column named `decade`. Integer division discards the final digit; multiplying by ten restores the decade's starting year.
+
+```powerquery
+Number.IntegerDivide([year], 10) * 10
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Give names the same matching format as the dogs
 Uppercase the names, then remove spaces and hyphens using the same two steps as dog preparation. Keep each full name rather than splitting it into words.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: format-baby-names
 ssa_with_decades |>
@@ -84,8 +315,115 @@ ssa_with_decades |>
   mutate(name = str_remove_all(name, "[\\s-]"))
 ```
 
+###### Python
+
+```{python}
+#| label: py-format-baby-names
+#| results: asis
+baby_names_uppercase = ssa_with_decades.assign(name=ssa_with_decades["name"].str.upper())
+
+baby_names_yearly_prepared = baby_names_uppercase.assign(
+    name=baby_names_uppercase["name"].str.replace(r"[\s-]", "", regex=True)
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_yearly_prepared.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-format-baby-names
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_uppercase AS
+SELECT upper(name) AS name, sex, year, decade, births FROM ssa_with_decades;
+
+CREATE OR REPLACE TABLE baby_names_yearly_prepared AS
+SELECT regexp_replace(name, '[\s-]', '', 'g') AS name, sex, year, decade, births FROM baby_names_uppercase;
+```
+
+```{sql}
+--| label: sql-preview-format-baby-names
+--| connection: con
+SELECT * FROM baby_names_yearly_prepared ORDER BY year, births DESC LIMIT 6;
+```
+
+###### Excel
+
+The annual query applies `Text.Upper`, then `Text.Remove` for spaces, hyphens, tabs and line breaks. This matches the characters present in the saved SSA names. Full names remain intact.
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>sex</th>
+      <th>year</th>
+      <th>decade</th>
+      <th>births</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>EMILY</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>25959</td>
+    </tr>
+    <tr>
+      <td>HANNAH</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>23087</td>
+    </tr>
+    <tr>
+      <td>MADISON</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>19968</td>
+    </tr>
+    <tr>
+      <td>ASHLEY</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>18000</td>
+    </tr>
+    <tr>
+      <td>SARAH</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>17715</td>
+    </tr>
+    <tr>
+      <td>ALEXIS</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>17631</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_yearly_prepared</code>. Showing 6 of 1,990,503 rows.</p></div>
+
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Total births by name and decade
 Add the published birth counts across all years and both sex categories. These counts cover the births represented in the SSA files, with the suppression and historical coverage limits described below.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: count-baby-names
 baby_names_yearly_prepared |>
@@ -98,8 +436,56 @@ ssa_decade_counts |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-count-baby-names
+#| results: asis
+ssa_decade_counts = (
+    baby_names_yearly_prepared.groupby(["name", "decade"], as_index=False)
+    .agg(births=("births", "sum"))
+)
+
+from translations.python.display_tables import show_table
+show_table(ssa_decade_counts.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-count-baby-names
+--| connection: con
+CREATE OR REPLACE TABLE ssa_decade_counts AS
+SELECT name, decade, SUM(births) AS births
+FROM baby_names_yearly_prepared GROUP BY name, decade;
+```
+
+```{sql}
+--| label: sql-preview-count-baby-names
+--| connection: con
+SELECT * FROM ssa_decade_counts ORDER BY name, decade LIMIT 6;
+```
+
+###### Excel
+
+Group By `name` and `decade`, summing `births`. This combines annual records and both sex categories.
+
+```powerquery
+DecadeCounts = Table.Group(baby_names_yearly_prepared, {"name", "decade"}, {{"births", each List.Sum([births]), Int64.Type}})
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Rank names within each decade
 Within each decade, put the largest birth counts first, breaking ties alphabetically. `.by_group = TRUE` keeps each decade together while sorting. `row_number()` numbers the sorted names starting at 1 for each decade. Keep the full ranked table for inspection; the next step selects ranks 1 through 100. The final display shows the first five names per decade.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: rank-baby-names
 ssa_decade_counts |>
@@ -113,8 +499,123 @@ baby_names_rank_by_decade_prepared |>
   filter(rank <= 5)
 ```
 
+###### Python
+
+```{python}
+#| label: py-rank-baby-names
+#| results: asis
+ssa_decades_sorted = ssa_decade_counts.sort_values(
+    ["decade", "births", "name"], ascending=[True, False, True]
+)
+
+ssa_decade_positions = ssa_decades_sorted.groupby("decade").cumcount() + 1
+
+baby_names_rank_by_decade_prepared = ssa_decades_sorted.assign(rank=ssa_decade_positions)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_rank_by_decade_prepared.query("rank <= 5"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-rank-baby-names
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_rank_by_decade_prepared AS
+SELECT *, ROW_NUMBER() OVER (PARTITION BY decade ORDER BY births DESC, name ASC) AS rank
+FROM ssa_decade_counts;
+```
+
+```{sql}
+--| label: sql-preview-rank-baby-names
+--| connection: con
+SELECT * FROM baby_names_rank_by_decade_prepared WHERE rank <= 5 ORDER BY decade, rank;
+```
+
+###### Excel
+
+Group each decade into an All Rows table, sort inside it by births descending and name ascending, then add an index starting at one. This resets the rank for every decade. Per-group indexing is an M extension to the ordinary Group By interface; the full query makes that operation explicit.
+
+![The decade ranking result: names are ordered by total births within each decade. JACOB has rank 1 in the 2000s. The code below shows the grouping and tie handling.](translations/excel/images/pq-baby-ranking.png)
+
+```powerquery
+let
+    DecadeCounts = Table.Group(baby_names_yearly_prepared, {"name", "decade"}, {{"births", each List.Sum([births]), Int64.Type}}),
+    DecadeGroups = Table.Group(DecadeCounts, {"decade"}, {{"Names", each _, type table [name=text, decade=Int64.Type, births=Int64.Type]}}),
+    // Sort inside each group; Group By does not promise to preserve an earlier sort.
+    SortedGroups = Table.TransformColumns(DecadeGroups, {{"Names", each Table.Sort(_, {{"births", Order.Descending}, {"name", Order.Ascending}})}}),
+    RankedGroups = Table.TransformColumns(SortedGroups, {{"Names", each Table.AddIndexColumn(_, "rank", 1, 1, Int64.Type)}}),
+    Expanded = Table.ExpandTableColumn(RankedGroups, "Names", {"name", "births", "rank"}),
+    Prepared = Table.SelectColumns(Expanded, {"name", "decade", "births", "rank"})
+in
+    Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>decade</th>
+      <th>births</th>
+      <th>rank</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>JACOB</td>
+      <td>2000</td>
+      <td>274600</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>MICHAEL</td>
+      <td>2000</td>
+      <td>251539</td>
+      <td>2</td>
+    </tr>
+    <tr>
+      <td>JOSHUA</td>
+      <td>2000</td>
+      <td>232528</td>
+      <td>3</td>
+    </tr>
+    <tr>
+      <td>EMILY</td>
+      <td>2000</td>
+      <td>224161</td>
+      <td>4</td>
+    </tr>
+    <tr>
+      <td>MATTHEW</td>
+      <td>2000</td>
+      <td>222020</td>
+      <td>5</td>
+    </tr>
+    <tr>
+      <td>DANIEL</td>
+      <td>2000</td>
+      <td>204483</td>
+      <td>6</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_rank_by_decade_prepared</code>. Showing 6 of 328,552 rows.</p></div>
+
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Keep the top 100 names for each decade
 Keep rows with a rank of 100 or less, then keep just the decade and name. This gives 100 names for each of the 14 decades: 1,400 rows in all. A name can appear in more than one decade's list.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: select-top-100-names
 baby_names_rank_by_decade_prepared |>
@@ -130,10 +631,95 @@ baby_names_top100_by_decade_prepared |>
   ungroup()
 ```
 
+###### Python
+
+```{python}
+#| label: py-select-top-100-names
+#| results: asis
+baby_names_top100_by_decade_prepared = (
+    baby_names_rank_by_decade_prepared.query("rank <= 100")
+    .filter(items=["decade", "name"])
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_top100_by_decade_prepared.groupby("decade").head(3))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-select-top-100-names
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_top100_by_decade_prepared AS
+SELECT decade, name FROM baby_names_rank_by_decade_prepared WHERE rank <= 100;
+```
+
+```{sql}
+--| label: sql-preview-select-top-100-names
+--| connection: con
+SELECT decade, count(*) AS names FROM baby_names_top100_by_decade_prepared GROUP BY decade ORDER BY decade;
+```
+
+###### Excel
+
+Filter rank to 100 or less, then keep decade and name. The prior alphabetical tie-break yields exactly 100 names per decade.
+
+```powerquery
+let
+    Selected = Table.SelectRows(baby_names_rank_by_decade_prepared, each [rank] <= 100),
+    Prepared = Table.SelectColumns(Selected, {"decade", "name"})
+in
+    Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>decade</th>
+      <th>name</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>2000</td>
+      <td>JACOB</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>MICHAEL</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>JOSHUA</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>EMILY</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>MATTHEW</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>DANIEL</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_top100_by_decade_prepared</code>. Showing 6 of 1,400 rows.</p></div>
+
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### See which decades enter the top 100
 Use ALICE and OLIVER as consistent examples in all four charts. The gray line shows each name's recorded births; blue circles mark decades selected by the top-100 rule. A decade can qualify even when it is far from that name's own peak. Each panel has its own birth-count scale so both histories are readable; compare timing rather than line heights between names.
 ```{r}
 #| label: visualize-top100-name-decades
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
 name_measure_examples <- c("ALICE", "OLIVER")
@@ -161,6 +747,12 @@ top100_decades_plot
 
 #### Find each name's peak birth-count decade
 For each name, keep the decade with the largest published birth count. `with_ties = TRUE` retains every decade sharing that maximum. These references cover all recorded names, not only top-100 names.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: baby-name-peak-count-decade
 baby_names_rank_by_decade_prepared |>
@@ -178,10 +770,112 @@ baby_names_peak_birth_count_decade |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-baby-name-peak-count-decade
+#| results: asis
+baby_name_peak_counts = ssa_decade_counts.groupby("name", as_index=False).agg(births=("births", "max"))
+
+baby_names_peak_birth_count_decade = (
+    ssa_decade_counts.merge(baby_name_peak_counts, on=["name", "births"], validate="many_to_one")
+    .rename(columns={"decade": "peak_birth_count_decade", "births": "peak_birth_count"})
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_peak_birth_count_decade.query("name in ['ALICE', 'OLIVER']"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-baby-name-peak-count-decade
+--| connection: con
+-- Join on the maximum/minimum as well as name: all tied decades survive.
+CREATE OR REPLACE TABLE baby_name_peak_counts AS
+SELECT name, MAX(births) AS births FROM ssa_decade_counts GROUP BY name;
+
+CREATE OR REPLACE TABLE baby_names_peak_birth_count_decade AS
+SELECT name, decade AS peak_birth_count_decade, births AS peak_birth_count
+FROM ssa_decade_counts JOIN baby_name_peak_counts USING (name, births);
+```
+
+```{sql}
+--| label: sql-preview-baby-name-peak-count-decade
+--| connection: con
+SELECT * FROM baby_names_peak_birth_count_decade WHERE name IN ('ALICE','OLIVER') ORDER BY name, peak_birth_count_decade;
+```
+
+###### Excel
+
+Group By name to find the maximum births. Merge that lookup back on both name and births. Expand every matched decade, retaining ties.
+
+```powerquery
+let
+    PeakCounts = Table.Group(baby_names_rank_by_decade_prepared, {"name"}, {{"births", each List.Max([births]), Int64.Type}}),
+    Matches = Table.NestedJoin(PeakCounts, {"name", "births"}, baby_names_rank_by_decade_prepared, {"name", "births"}, "Matches", JoinKind.Inner),
+    AllTiedDecades = Table.ExpandTableColumn(Matches, "Matches", {"decade"}, {"peak_birth_count_decade"}),
+    Named = Table.RenameColumns(AllTiedDecades, {{"births", "peak_birth_count"}}),
+    Prepared = Table.SelectColumns(Named, {"name", "peak_birth_count_decade", "peak_birth_count"})
+in
+    Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>peak_birth_count_decade</th>
+      <th>peak_birth_count</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ETHAN</td>
+      <td>2000</td>
+      <td>202208</td>
+    </tr>
+    <tr>
+      <td>MADISON</td>
+      <td>2000</td>
+      <td>194212</td>
+    </tr>
+    <tr>
+      <td>EMMA</td>
+      <td>2010</td>
+      <td>195232</td>
+    </tr>
+    <tr>
+      <td>ALEXIS</td>
+      <td>2000</td>
+      <td>158863</td>
+    </tr>
+    <tr>
+      <td>OLIVIA</td>
+      <td>2010</td>
+      <td>184729</td>
+    </tr>
+    <tr>
+      <td>ABIGAIL</td>
+      <td>2000</td>
+      <td>151185</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_peak_birth_count_decade</code>. Showing 6 of 103,069 rows.</p></div>
+
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### See the peak birth-count decades
 Keep the same birth-count curves, but now highlight the selected maximum rather than top-100 membership. Orange diamonds show every tied peak if there is more than one.
 ```{r}
 #| label: visualize-peak-count-name-decades
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
 baby_names_peak_birth_count_decade |>
@@ -205,6 +899,12 @@ peak_count_decades_plot
 
 #### Find each name's highest-ranked decade
 A smaller rank means a higher position. Keep the smallest rank each name achieved, retaining all decades with that same rank. This uses the existing ranking, which breaks equal birth counts alphabetically within a decade. Peak count and highest rank can differ: the decade with the most births bearing a name need not be the decade when it ranked highest against other names.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: baby-name-best-rank-decade
 baby_names_rank_by_decade_prepared |>
@@ -218,10 +918,112 @@ baby_names_best_rank_decade |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-baby-name-best-rank-decade
+#| results: asis
+baby_name_highest_ranks = (
+    baby_names_rank_by_decade_prepared.groupby("name", as_index=False).agg(rank=("rank", "min"))
+)
+
+baby_names_best_rank_decade = (
+    baby_names_rank_by_decade_prepared.merge(baby_name_highest_ranks, on=["name", "rank"], validate="many_to_one")
+    .filter(items=["name", "decade", "rank"])
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_best_rank_decade.query("name in ['ALICE', 'OLIVER']"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-baby-name-best-rank-decade
+--| connection: con
+CREATE OR REPLACE TABLE baby_name_highest_ranks AS
+SELECT name, MIN(rank) AS rank FROM baby_names_rank_by_decade_prepared GROUP BY name;
+
+CREATE OR REPLACE TABLE baby_names_best_rank_decade AS
+SELECT name, decade, rank FROM baby_names_rank_by_decade_prepared
+JOIN baby_name_highest_ranks USING (name, rank);
+```
+
+```{sql}
+--| label: sql-preview-baby-name-best-rank-decade
+--| connection: con
+SELECT * FROM baby_names_best_rank_decade WHERE name IN ('ALICE','OLIVER') ORDER BY name, decade;
+```
+
+###### Excel
+
+Group By name to find the minimum numerical rank. Merge back on name and rank, then expand every matching decade. A small rank means a high position in the popularity ordering.
+
+```powerquery
+let
+    HighestRanks = Table.Group(baby_names_rank_by_decade_prepared, {"name"}, {{"rank", each List.Min([rank]), Int64.Type}}),
+    Matches = Table.NestedJoin(HighestRanks, {"name", "rank"}, baby_names_rank_by_decade_prepared, {"name", "rank"}, "Matches", JoinKind.Inner),
+    AllTiedDecades = Table.ExpandTableColumn(Matches, "Matches", {"decade"}),
+    Prepared = Table.SelectColumns(AllTiedDecades, {"name", "decade", "rank"})
+in
+    Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>decade</th>
+      <th>rank</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>JACOB</td>
+      <td>2000</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>JOSHUA</td>
+      <td>2000</td>
+      <td>3</td>
+    </tr>
+    <tr>
+      <td>EMILY</td>
+      <td>2000</td>
+      <td>4</td>
+    </tr>
+    <tr>
+      <td>DANIEL</td>
+      <td>2000</td>
+      <td>6</td>
+    </tr>
+    <tr>
+      <td>ANDREW</td>
+      <td>2000</td>
+      <td>8</td>
+    </tr>
+    <tr>
+      <td>ETHAN</td>
+      <td>2000</td>
+      <td>9</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_best_rank_decade</code>. Showing 6 of 99,595 rows.</p></div>
+
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### See the highest-ranked decades
 This chart changes the vertical axis to rank: smaller numbers indicate a higher rank and appear higher on the chart. Green squares mark the name's highest position against other names, retaining ties. The dashed line marks rank 100. The highest rank does not necessarily occur at the name's largest birth count.
 ```{r}
 #| label: visualize-best-rank-name-decades
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
 baby_names_best_rank_decade |>
@@ -249,6 +1051,7 @@ The overall number of births represented in the files changes over time. A large
 First total the published birth counts across every name and both sex categories for each year.
 ```{r}
 #| label: total-recorded-births-by-year
+#| echo: false
 baby_names_yearly_prepared |>
   group_by(year) |>
   summarise(recorded_births_in_year = sum(births)) |>
@@ -262,6 +1065,7 @@ recorded_birth_totals_by_year |>
 For the two example names, combine the sex categories within each year. These same annual name counts also supply the average-year illustrations below.
 ```{r}
 #| label: prepare-example-annual-name-counts
+#| echo: false
 baby_names_yearly_prepared |>
   filter(name %in% name_measure_examples) |>
   group_by(name, year) |>
@@ -276,6 +1080,7 @@ example_name_years |>
 Attach the year's total to each example name's count. The left join matches by year; there is one denominator row per year. Dividing the name count by that total gives its share. These shares are for explaining the measures, not a new column in the dog table or a replacement for the decade ranks.
 ```{r}
 #| label: calculate-example-name-shares
+#| echo: false
 example_name_years |>
   left_join(recorded_birth_totals_by_year, by = "year") |>
   mutate(share_of_recorded_births = births / recorded_births_in_year) ->
@@ -287,6 +1092,7 @@ example_name_birth_shares |>
 
 ```{r}
 #| label: build-name-share-plot
+#| echo: false
 example_name_birth_shares |>
   ggplot(aes(x = year, y = share_of_recorded_births)) +
   geom_line(color = "#007F5F", linewidth = 0.7) +
@@ -300,9 +1106,9 @@ example_name_birth_shares |>
 
 ```{r}
 #| label: show-name-shares
+#| echo: false
 #| fig-width: 5
 #| fig-height: 6
-#| echo: false
 example_name_birth_shares_plot
 ```
 
@@ -310,6 +1116,12 @@ A share measures the fraction of recorded births receiving the name. A rank meas
 
 #### Weight each birth year by its recorded birth count
 Multiply each year by the number of births recorded for that name and sex. For example, 10 births in 1950 contribute 19,500 to the total. A year with more births contributes more to the eventual average.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: weight-baby-name-years
 baby_names_yearly_prepared |>
@@ -321,8 +1133,50 @@ baby_names_weighted_years |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-weight-baby-name-years
+#| results: asis
+baby_names_weighted_years = baby_names_yearly_prepared.assign(
+    birth_year_total=baby_names_yearly_prepared["year"] * baby_names_yearly_prepared["births"]
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_weighted_years.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-weight-baby-name-years
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_weighted_years AS
+SELECT *, year * births AS birth_year_total FROM baby_names_yearly_prepared;
+```
+
+```{sql}
+--| label: sql-preview-weight-baby-name-years
+--| connection: con
+SELECT * FROM baby_names_weighted_years ORDER BY year, births DESC LIMIT 6;
+```
+
+###### Excel
+
+Add the Custom Column `birth_year_total`: `[year] * [births]`. A year with more recorded births contributes more to the total.
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Total the weighted years for each name
 Add the weighted years and birth counts across all selected years and both sex categories.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: total-weighted-baby-name-years
 baby_names_weighted_years |>
@@ -338,8 +1192,52 @@ baby_names_year_totals |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-total-weighted-baby-name-years
+#| results: asis
+baby_names_year_totals = (
+    baby_names_weighted_years.groupby("name", as_index=False)
+    .agg(birth_year_total=("birth_year_total", "sum"), total_births=("births", "sum"))
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_year_totals.query("name in ['ALICE', 'OLIVER']"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-total-weighted-baby-name-years
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_year_totals AS
+SELECT name, SUM(birth_year_total) AS birth_year_total, SUM(births) AS total_births
+FROM baby_names_weighted_years GROUP BY name;
+```
+
+```{sql}
+--| label: sql-preview-total-weighted-baby-name-years
+--| connection: con
+SELECT * FROM baby_names_year_totals WHERE name IN ('ALICE','OLIVER') ORDER BY name;
+```
+
+###### Excel
+
+Group By name with two sums: `birth_year_total` and `births` (named `total_births`). The full query appears in the next step.
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Calculate each name's weighted average birth year
 Divide the weighted-year total by the birth count. The result is the average birth year among the published records bearing that name in 1880–2019. It is not the average age of people alive today or necessarily a popularity peak: two separated periods of popularity can place the average between them. Keep fractional years rather than rounding the reference values.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: average-baby-name-birth-year
 baby_names_year_totals |>
@@ -351,10 +1249,98 @@ baby_names_average_birth_year |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-average-baby-name-birth-year
+#| results: asis
+baby_names_average_birth_year = (
+    baby_names_year_totals.assign(
+        average_birth_year=baby_names_year_totals["birth_year_total"] / baby_names_year_totals["total_births"]
+    ).filter(items=["name", "average_birth_year"])
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_average_birth_year.query("name in ['ALICE', 'OLIVER']"))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-average-baby-name-birth-year
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_average_birth_year AS
+SELECT name, birth_year_total / total_births AS average_birth_year FROM baby_names_year_totals;
+```
+
+```{sql}
+--| label: sql-preview-average-baby-name-birth-year
+--| connection: con
+SELECT * FROM baby_names_average_birth_year WHERE name IN ('ALICE','OLIVER') ORDER BY name;
+```
+
+###### Excel
+
+Divide the weighted-year total by total births. Keep the decimal result; rounding it to a year would change later averages.
+
+```powerquery
+let
+    WeightedYears = Table.AddColumn(baby_names_yearly_prepared, "birth_year_total", each [year] * [births], Int64.Type),
+    Totals = Table.Group(WeightedYears, {"name"}, {{"birth_year_total", each List.Sum([birth_year_total]), Int64.Type}, {"total_births", each List.Sum([births]), Int64.Type}}),
+    AverageYear = Table.AddColumn(Totals, "average_birth_year", each [birth_year_total] / [total_births], type number),
+    Prepared = Table.SelectColumns(AverageYear, {"name", "average_birth_year"})
+in
+    Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>average_birth_year</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>EMILY</td>
+      <td>1989.773643</td>
+    </tr>
+    <tr>
+      <td>HANNAH</td>
+      <td>1996.143149</td>
+    </tr>
+    <tr>
+      <td>MADISON</td>
+      <td>2003.955436</td>
+    </tr>
+    <tr>
+      <td>ASHLEY</td>
+      <td>1991.968384</td>
+    </tr>
+    <tr>
+      <td>SARAH</td>
+      <td>1974.855510</td>
+    </tr>
+    <tr>
+      <td>ALEXIS</td>
+      <td>1999.202111</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_average_birth_year</code>. Showing 6 of 99,538 rows.</p></div>
+
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### See the weighted average for ALICE and OLIVER
 The gray area shows the name’s annual birth count on the left axis. The blue line shows all recorded SSA births on the blue right axis, repeated in both name panels. Both counts combine the sex categories. For display only, total births are divided by 300; the right axis multiplies those positions back by 300. This same conversion and fixed limits apply throughout the comparison. Line crossings do not mean equal counts. The share chart above shows the actual name-to-total proportion. The purple dashed line marks the weighted average year, with its value rounded only for the display. It summarizes the whole selected history rather than choosing a peak; it can sit in a quieter period between waves of popularity. The horizontal axis here is an individual year, not a decade label.
 ```{r}
 #| label: visualize-average-name-year
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
 # One fixed display conversion for both names and both average charts.
@@ -403,6 +1389,7 @@ average_birth_year_plot
 For this explanatory comparison only, give each distinct recorded year equal weight. Annual counts have already been combined across sex, so a year is counted once. This ignores how many babies received the name that year. The weighted panel uses those counts. Read across each name: both panels show the same annual birth-count curve with matching axes, but the average markers differ. Years with more births contribute more to the weighted average; every recorded year contributes equally to the unweighted average. If a name appears in all 140 years, its unweighted mean is simply the midpoint of 1880–2019, regardless of its popularity pattern. This unweighted measure is not added to the dog table.
 ```{r}
 #| label: build-unweighted-name-year-comparison
+#| echo: false
 example_name_years |>
   group_by(name) |>
   summarise(unweighted_average_year = mean(year)) |>
@@ -440,10 +1427,10 @@ example_name_years |>
 
 ```{r}
 #| label: compare-average-name-years
+#| echo: false
 #| layout-ncol: 2
 #| fig-width: 7
 #| fig-height: 6
-#| echo: false
 unweighted_birth_year_plot +
   facet_wrap(~name, ncol = 1)
 average_birth_year_plot +
@@ -454,10 +1441,10 @@ average_birth_year_plot +
 These are the same four charts shown beside the calculations, reused without recalculating the references. Read them as four different questions: when was the name in the top 100; when did it have the most births; when did it rank highest; and where is the weighted center of its recorded birth years? The first two use decade birth counts, the third uses rank, and the fourth uses annual birth counts. The heights are not interchangeable across these measures. These examples explain the measures; they are not evidence of an income relationship.
 ```{r}
 #| label: compare-name-measure-plots
+#| echo: false
 #| layout-ncol: 2
 #| fig-width: 10
 #| fig-height: 4
-#| echo: false
 top100_decades_plot
 peak_count_decades_plot
 best_rank_decades_plot
@@ -466,6 +1453,12 @@ average_birth_year_plot
 
 #### Make a list of all recorded SSA names
 Use the formatted annual records so this table includes names outside the top 100. `distinct(name)` keeps one column, with each name appearing once. This is the reference for names appearing anywhere in the selected 1880–2019 SSA records.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: list-all-ssa-names
 baby_names_yearly_prepared |>
@@ -475,5 +1468,79 @@ baby_names_yearly_prepared |>
 all_distinct_baby_names |>
   preview()
 ```
+
+###### Python
+
+```{python}
+#| label: py-list-all-ssa-names
+#| results: asis
+all_distinct_baby_names = baby_names_yearly_prepared.filter(items=["name"]).drop_duplicates()
+
+from translations.python.display_tables import show_table
+show_table(all_distinct_baby_names.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-list-all-ssa-names
+--| connection: con
+CREATE OR REPLACE TABLE all_distinct_baby_names AS
+SELECT DISTINCT name FROM baby_names_yearly_prepared;
+```
+
+```{sql}
+--| label: sql-preview-list-all-ssa-names
+--| connection: con
+SELECT * FROM all_distinct_baby_names ORDER BY name LIMIT 6;
+```
+
+###### Excel
+
+Select name, then Remove Duplicates. Use all annual records, not just names that reached the top 100.
+
+```powerquery
+let
+    Names = Table.SelectColumns(baby_names_yearly_prepared, {"name"}),
+    Prepared = Table.Distinct(Names)
+in
+    Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>EMILY</td>
+    </tr>
+    <tr>
+      <td>HANNAH</td>
+    </tr>
+    <tr>
+      <td>MADISON</td>
+    </tr>
+    <tr>
+      <td>ASHLEY</td>
+    </tr>
+    <tr>
+      <td>SARAH</td>
+    </tr>
+    <tr>
+      <td>ALEXIS</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>all_distinct_baby_names</code>. Showing 6 of 99,538 rows.</p></div>
+
+```
+
+:::
+
+<!-- framework-tabs:end -->
 
 SSA omits names reported fewer than five times for a sex and year. Early birth years have less complete coverage because many people born before 1937 never applied for a Social Security card. These limits affect the historical comparisons.

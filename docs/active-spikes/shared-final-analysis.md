@@ -8,6 +8,8 @@ tags: [barkonomics, analysis, reconciliation]
 
 Continues from: docs/active-spikes/dog-baby-name-data.md
 
+Continues in: docs/active-spikes/four-framework-translation.md
+
 ## Inputs and provenance
 Aslan’s `dogs_with_baby_name_measures` has one row per estimated dog and preserves the selected source license, ZIP and baby-name measures. `dog-baby-matching.qmd` owns its preparation.
 

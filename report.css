@@ -69,3 +69,10 @@ main.content .cell-output-display > p { max-width: none; text-align: center; }
 .pagedtable-footer > a { order: 1; float: none; }
 .pagedtable-footer .pagedtable-indexes { order: 2; float: none; }
 .pagedtable-footer > a:first-child { order: 3; }
+
+/* Python and saved Excel previews share compact, scrollable table styling. */
+.framework-table { max-width: 100%; overflow-x: auto; margin-block: 1rem; }
+.framework-table table { width: max-content; max-width: none; margin-inline: auto; font-size: .9rem; }
+.framework-table th, .framework-table td { padding: .3rem .65rem; white-space: nowrap; border-bottom: 1px solid #ddd; }
+.framework-table tbody tr:nth-child(even) { background: #f6f8f9; }
+.framework-table p { text-align: center; font-size: .85rem; color: #555; }

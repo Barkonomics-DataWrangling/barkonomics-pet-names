@@ -3,14 +3,28 @@ Count and exclude licenses with missing names or implausible age estimates, then
 #### Packages and helpers
 ```{r}
 #| label: dog-preparation-setup
+#| echo: false
 library(tidyverse)
 source("helpers.R")
+```
+
+```{r}
+#| label: dog-translation-sql-setup
+#| echo: false
+#| include: false
+source("translations/sql/setup.R")
 ```
 
 #### Read the license records
 Read ZIP codes as text because they are identifiers. Let `read_csv()` infer the other column types: birth and extract years become numbers, and license dates become date-times. `read_csv()` normally reads empty fields and the text "NA" as missing values and trims surrounding spaces. We count and exclude the remaining missing-name labels below.
 
 Keep ZIP strings as supplied. Geographic matching belongs to the later income work.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: read-license-records
@@ -23,8 +37,62 @@ dogs_raw |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-read-license-records
+#| results: asis
+import pandas as pd
+
+# Match readr's empty/NA handling; other pandas default missing tokens remain literal text.
+dogs_raw = pd.read_csv("data/raw/nyc-dogs-2024.csv", dtype="str", keep_default_na=False)
+for column_name in dogs_raw.columns:
+    dogs_raw[column_name] = dogs_raw[column_name].str.strip()
+dogs_raw = dogs_raw.replace({"": pd.NA, "NA": pd.NA})
+
+from translations.python.display_tables import show_table
+show_table(dogs_raw)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-read-license-records
+--| connection: con
+CREATE OR REPLACE TABLE dogs_raw AS
+SELECT row_number() OVER () AS source_row_id, *
+FROM read_csv('data/raw/nyc-dogs-2024.csv', all_varchar=true, nullstr=['', 'NA']);
+```
+
+```{sql}
+--| label: sql-preview-read-license-records
+--| connection: con
+SELECT * FROM dogs_raw LIMIT 6;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Raw = Csv.Document(File.Contents(ProjectFolder & "/data/raw/nyc-dogs-2024.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
+    Trimmed = Table.TransformColumns(Headers, List.Transform(Table.ColumnNames(Headers), each {_, Text.Trim, type text})),
+    Missing = Table.ReplaceValue(Table.ReplaceValue(Trimmed, "", null, Replacer.ReplaceValue, Table.ColumnNames(Trimmed)), "NA", null, Replacer.ReplaceValue, Table.ColumnNames(Trimmed)),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Number the source records
 Number the licenses before filtering or sorting. `source_row_id` lets us find each recorded license in the saved CSV after later transformations. `row_number()` assigns 1, 2, 3 and so on in the current row order.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: number-source-records
@@ -36,8 +104,48 @@ licenses_numbered |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-number-source-records
+#| results: asis
+licenses_numbered = dogs_raw.assign(source_row_id=range(1, len(dogs_raw) + 1))
+
+from translations.python.display_tables import show_table
+show_table(dogs_raw)
+```
+
+###### SQL
+
+
+
+```{sql}
+--| label: sql-preview-number-source-records
+--| connection: con
+-- SQL combines this operation with the next named transformation.
+SELECT count(*) AS records FROM dogs_raw;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Numbered = Table.AddIndexColumn(Missing, "source_row_id", 1, 1, Int64.Type),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Give the license fields clear names
 Give the city's columns clear working names. This changes the headings without changing their values.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: name-license-columns
@@ -56,10 +164,65 @@ licenses_renamed |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-name-license-columns
+#| results: asis
+licenses_renamed = licenses_numbered.rename(columns={
+    "animalname": "name", "animalgender": "sex", "animalbirth": "birth_year", "breedname": "breed",
+    "licenseissueddate": "license_issue_date", "licenseexpireddate": "license_expiry_date",
+})
+licenses_renamed["birth_year"] = pd.to_numeric(licenses_renamed["birth_year"])
+licenses_renamed["license_issue_date"] = pd.to_datetime(licenses_renamed["license_issue_date"])
+licenses_renamed["license_expiry_date"] = pd.to_datetime(licenses_renamed["license_expiry_date"])
+
+from translations.python.display_tables import show_table
+show_table(licenses_renamed)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-name-license-columns
+--| connection: con
+CREATE OR REPLACE TABLE licenses_renamed AS
+SELECT source_row_id, trim(animalname) AS name, trim(animalgender) AS sex,
+       CAST(animalbirth AS INTEGER) AS birth_year, trim(breedname) AS breed,
+       trim(zipcode) AS zipcode, CAST(licenseissueddate AS TIMESTAMP) AS license_issue_date,
+       CAST(licenseexpireddate AS TIMESTAMP) AS license_expiry_date
+FROM dogs_raw;
+```
+
+```{sql}
+--| label: sql-preview-name-license-columns
+--| connection: con
+SELECT * FROM licenses_renamed LIMIT 6;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Renamed = Table.RenameColumns(Numbered, {{"animalname", "name"}, {"animalgender", "sex"}, {"animalbirth", "birth_year"}, {"breedname", "breed"}, {"licenseissueddate", "license_issue_date"}, {"licenseexpireddate", "license_expiry_date"}}),
+    Typed = Table.TransformColumnTypes(Renamed, {{"birth_year", Int64.Type}, {"license_issue_date", type datetime}, {"license_expiry_date", type datetime}}, "en-US"),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Count missing names by ZIP
 The city uses six text labels when a name is not recorded. Import has already read "NA" and empty fields as missing values; the other labels remain text. Count both kinds together: `is.na(name)` identifies existing missing values, and `name %in% missing_name_labels` identifies names in our exclusion list. The `|` means either condition is enough. `sum()` counts those records without adding a flag column or changing their names.
 
 Group by the recorded ZIP to count all source licenses and the licenses without usable names, then divide to get the missing-name share. This shows whether some areas have less complete name information.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: summarize-missingness-by-zip
@@ -84,10 +247,64 @@ missing_by_zip |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-summarize-missingness-by-zip
+#| results: asis
+missing_name_labels = ["UNKNOWN", "NAME NOT PROVIDED", "NONE", "NA", ".", "NONAME"]
+licenses_missingness = licenses_renamed.assign(
+    missing_name=licenses_renamed["name"].isna() | licenses_renamed["name"].isin(missing_name_labels)
+)
+missing_by_zip = licenses_missingness.groupby("zipcode", dropna=False, as_index=False).agg(
+    source_license_records=("source_row_id", "size"), missing_name_records=("missing_name", "sum")
+)
+missing_by_zip = missing_by_zip.assign(missing_name_share=missing_by_zip["missing_name_records"] / missing_by_zip["source_license_records"])
+
+from translations.python.display_tables import show_table
+show_table(missing_by_zip)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-summarize-missingness-by-zip
+--| connection: con
+CREATE OR REPLACE TABLE missing_by_zip AS
+SELECT zipcode, count(*) AS source_license_records,
+       count(*) FILTER (WHERE name IS NULL OR name IN ('UNKNOWN','NAME NOT PROVIDED','NONE','NA','.','NONAME')) AS missing_name_records,
+       missing_name_records::DOUBLE / source_license_records AS missing_name_share
+FROM licenses_renamed GROUP BY zipcode;
+```
+
+```{sql}
+--| label: sql-preview-summarize-missingness-by-zip
+--| connection: con
+SELECT * FROM missing_by_zip LIMIT 6;
+```
+
+###### Excel
+
+The `Named` filter below excludes missing-name labels. For the missingness preview, group the preceding `Typed` table by ZIP and count all rows and rows satisfying the inverse of this filter.
+
+```powerquery
+    Named = Table.SelectRows(Typed, each [name] <> null and not List.Contains({"UNKNOWN", "NAME NOT PROVIDED", "NONE", "NA", ".", "NONAME"}, [name])),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 The preview shows the six ZIPs with the largest missing-name shares; `missing_by_zip` retains every ZIP, including those with no missing names.
 
 #### Exclude licenses without names
 `drop_na(name)` removes existing missing values. The following filter removes names in the exclusion list. `!` means "not": keep a name only when it is not one of those labels. No recoding is needed.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: exclude-missing-names
@@ -100,6 +317,44 @@ named_licenses |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-exclude-missing-names
+#| results: asis
+named_licenses = licenses_missingness.query("not missing_name").drop(columns="missing_name")
+
+from translations.python.display_tables import show_table
+show_table(named_licenses)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-exclude-missing-names
+--| connection: con
+CREATE OR REPLACE TABLE named_licenses AS
+SELECT * FROM licenses_renamed WHERE name IS NOT NULL AND name NOT IN ('UNKNOWN','NAME NOT PROVIDED','NONE','NA','.','NONAME');
+```
+
+```{sql}
+--| label: sql-preview-exclude-missing-names
+--| connection: con
+SELECT * FROM named_licenses LIMIT 6;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Named = Table.SelectRows(Typed, each [name] <> null and not List.Contains({"UNKNOWN", "NAME NOT PROVIDED", "NONE", "NA", ".", "NONAME"}, [name])),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Count and exclude implausible ages
 
 Estimate age when the license was issued by subtracting the recorded birth year from the issue year. Because we do not know the birthday, this is the age the dog turns that calendar year, not its exact age on the issue date. Keeping estimates from 0 through 25 is a judgment call, not a biological maximum; it may exclude genuine exceptionally old dogs.
@@ -107,6 +362,12 @@ Estimate age when the license was issued by subtracting the recorded birth year 
 `year()` extracts the year from the imported license date. It comes from lubridate, included in tidyverse. The birth year is already numeric, so subtract it directly. In this snapshot, the malformed birth years also produce ages outside the accepted range, so no separate four-digit check is needed. `between()` includes both endpoints.
 
 The optional [birth-year inference reference](appendices/birth-year-inferences.qmd) preserves six considered corrections. We exclude those records rather than guess their birth years.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: exclude-unusable-birth-years
@@ -134,6 +395,51 @@ usable_licenses |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-exclude-unusable-birth-years
+#| results: asis
+licenses_with_age = named_licenses.assign(issue_year=named_licenses["license_issue_date"].dt.year)
+licenses_with_age = licenses_with_age.assign(age_at_issue=licenses_with_age["issue_year"] - licenses_with_age["birth_year"])
+excluded_birth_year_licenses = licenses_with_age.query("age_at_issue < 0 or age_at_issue > 25")
+usable_licenses = licenses_with_age.query("0 <= age_at_issue <= 25").drop(columns=["issue_year", "age_at_issue"])
+
+from translations.python.display_tables import show_table
+show_table(usable_licenses)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-exclude-unusable-birth-years
+--| connection: con
+CREATE OR REPLACE TABLE licenses_with_age AS
+SELECT *, year(license_issue_date) - birth_year AS age_at_issue FROM named_licenses;
+
+CREATE OR REPLACE TABLE usable_licenses AS
+SELECT * EXCLUDE (age_at_issue) FROM licenses_with_age WHERE age_at_issue BETWEEN 0 AND 25;
+```
+
+```{sql}
+--| label: sql-preview-exclude-unusable-birth-years
+--| connection: con
+SELECT * FROM usable_licenses LIMIT 6;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    WithAge = Table.AddColumn(Named, "age_at_issue", each Date.Year([license_issue_date]) - [birth_year], Int64.Type),
+    Eligible = Table.SelectRows(WithAge, each [age_at_issue] <> null and [age_at_issue] >= 0 and [age_at_issue] <= 25),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 This excludes 59 named licenses: 33 with malformed birth years and 26 with age estimates above 25 from four-digit birth years. Together with the 5,810 missing-name exclusions, it leaves 100,105 licenses for preparation.
 
 #### Format names for matching
@@ -143,6 +449,12 @@ This excludes 59 named licenses: 33 with malformed birth years and 26 with age e
 Count compound names in the cleaning report without excluding the dogs. Record internal spaces and hyphens before removing separators from the matching spelling.
 
 The pattern below has two alternatives separated by `|`: whitespace between non-whitespace characters, or a hyphen with a non-whitespace, non-hyphen character on each side. It flags `MARY JANE` and `WALL-E`, but not a trailing hyphen such as `CHLOE-`. `str_detect()` returns TRUE when a name matches the pattern. The compound-name report column is left out of the final dog table.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: prepare-cleaning-report-fields
@@ -162,9 +474,49 @@ licenses_for_formatting |>
   distinct(name, compound_name)
 ```
 
+###### Python
+
+```{python}
+#| label: py-prepare-cleaning-report-fields
+#| results: asis
+licenses_for_formatting = usable_licenses.assign(compound_name=usable_licenses["name"].str.contains(r"\S\s+\S|[^\s-]-[^\s-]"))
+
+from translations.python.display_tables import show_table
+show_table(licenses_for_formatting)
+```
+
+###### SQL
+
+
+
+```{sql}
+--| label: sql-preview-prepare-cleaning-report-fields
+--| connection: con
+-- SQL combines this operation with the next named transformation.
+SELECT count(*) AS records FROM dogs_raw;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Formatted = Table.TransformColumns(Eligible, {{"name", each Text.Remove(Text.Upper(_), {" ", "-", "#(tab)", "#(cr)", "#(lf)"}), type text}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
 ##### Remove separators from the matching spelling
 
 Uppercase the whole name, then remove all whitespace and ASCII hyphens, including trailing hyphens. For example, `WALL-E` becomes `WALLE` and `CHLOE-` becomes `CHLOE`. The compound-name report counts internal separators; it does not control which hyphens are removed.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: format-names
@@ -184,97 +536,60 @@ name_formatting_examples |>
   distinct(recorded_name, name)
 ```
 
-The display joins each selected source row to that same row after formatting. A left join keeps every selected example; `source_row_id` identifies the corresponding license. `distinct()` shows each before-and-after spelling once. This comparison is only a display and does not change the preparation tables.
+###### Python
 
-#### Consolidate repeated licenses and likely renewals
+```{python}
+#| label: py-format-names
+#| results: asis
+licenses_uppercase = licenses_for_formatting.assign(name=licenses_for_formatting["name"].str.upper())
+licenses_with_matching_names = licenses_uppercase.assign(name=licenses_uppercase["name"].str.replace(r"[\s-]", "", regex=True))
 
-We estimate dogs from license records, without a dog identifier. Name, sex, birth year and breed must match for a renewal candidate. ZIP is evidence rather than an absolute requirement: a renewal can link across ZIPs if its timing fits a narrower window. These assumptions do not prove that two licenses describe the same dog.
-
-##### The procedure, in order
-Follow the numbered line downward. The middle column shows the operation; the right column shows what it produces. A rejected connection does not delete either license. Unconnected licenses remain separate estimated dogs.
-
-```{r}
-#| label: visualize-consolidation-procedure
-#| code-fold: true
-#| code-summary: "Draw the procedure overview"
-#| fig-width: 11
-#| fig-height: 10
-# This is an explanatory map of the code, not another consolidation calculation.
-tribble(
-  ~step, ~phase, ~operation, ~description, ~result,
-  1, "Prepare comparisons", "Collapse exact repeats",
-  "Keep one copy of identical identifying fields,\nZIP and license dates.",
-  "Distinct license records",
-  2, "Prepare comparisons", "Make candidate pairs and compare dates",
-  "Match name, sex, birth year and breed.\nKeep B issued after A; calculate date gaps.",
-  "Comparable A–B pairs\nwith dates and ZIPs",
-  3, "Decide connections", "Handle likely term revisions first",
-  "Same ZIP, issues within 14 days, shared expiry\nmonth/day and later expiry year. Resolve competition.",
-  "Accepted revision links and licenses\nretained for renewal matching",
-  4, "Decide connections", "Assess same-ZIP connections",
-  "Find 5-day correction and 30-day renewal candidates.\nAccept only pairs without competing counterparts.",
-  "Accepted same-ZIP links;\nunresolved alternatives",
-  5, "Decide connections", "Assess cross-ZIP connections",
-  "Find 7-day renewal candidates. Honor accepted\nsame-ZIP links, then check remaining competition.",
-  "Accepted cross-ZIP links;\nunresolved alternatives",
-  6, "Build dog groups", "Collect connected licenses into groups",
-  "Combine accepted links, including term revisions.\nRepeat group updates until nothing changes.",
-  "One group per estimated dog;\nunlinked licenses keep own groups",
-  7, "Build dog groups", "Keep the earliest observed license",
-  "Use its name, ZIP and other retained fields.\nPreserve a separate link back to all source records.",
-  "Prepared estimated dogs\nand source correspondence"
-) |>
-  mutate(position = 8 - step) ->
-  consolidation_procedure
-
-consolidation_procedure |>
-  filter(step < 7) ->
-  procedure_arrows
-
-ggplot(consolidation_procedure, aes(y = position)) +
-  annotate("text", x = 1, y = 7.72, label = "Operation", hjust = 0, fontface = "bold", size = 4.2) +
-  annotate("text", x = 8.9, y = 7.72, label = "Result of this step", fontface = "bold", size = 4.2) +
-  geom_segment(aes(x = 6.25, xend = 6.7, yend = position),
-               color = "#6C7885", linewidth = 0.6,
-               arrow = grid::arrow(length = grid::unit(0.08, "inches"))) +
-  geom_segment(data = procedure_arrows,
-               aes(x = 0.45, xend = 0.45,
-                   y = position - 0.18, yend = position - 0.8),
-               color = "#6C7885", linewidth = 0.7,
-               arrow = grid::arrow(length = grid::unit(0.10, "inches"))) +
-  geom_point(aes(x = 0.45, color = phase), size = 9) +
-  geom_text(aes(x = 0.45, label = step), color = "white", fontface = "bold", size = 4) +
-  geom_text(aes(x = 1, y = position + 0.16, label = operation),
-            hjust = 0, fontface = "bold", size = 3.8) +
-  geom_text(aes(x = 1, y = position - 0.16, label = description),
-            hjust = 0, size = 3.2, lineheight = 1.2) +
-  geom_tile(aes(x = 8.9, fill = phase), width = 4.1, height = 0.72, alpha = 0.12) +
-  geom_text(aes(x = 8.9, label = result), size = 3.3, lineheight = 1.2) +
-  scale_color_manual(values = c("Prepare comparisons" = "#35658B",
-                                "Decide connections" = "#21765D",
-                                "Build dog groups" = "#795795"),
-                     breaks = c("Prepare comparisons", "Decide connections", "Build dog groups")) +
-  scale_fill_manual(values = c("Prepare comparisons" = "#35658B",
-                               "Decide connections" = "#21765D",
-                               "Build dog groups" = "#795795"), guide = "none") +
-  scale_x_continuous(limits = c(0, 11.1)) +
-  scale_y_continuous(limits = c(0.4, 8.0)) +
-  labs(title = "From eligible licenses to estimated dogs",
-       subtitle = "Follow the steps downward: operation on the left, result on the right.",
-       color = NULL,
-       caption = "The matching rules decide connections in steps 3–5. The loop in step 6 only assembles those connections.") +
-  theme_void() +
-  theme(plot.background = element_rect(fill = "white", color = NA),
-        plot.title = element_text(size = 17, face = "bold"),
-        plot.subtitle = element_text(size = 11, margin = margin(b = 8)),
-        plot.caption = element_text(size = 10, hjust = 0),
-        legend.position = "top", legend.text = element_text(size = 10))
+from translations.python.display_tables import show_table
+show_table(licenses_with_matching_names)
 ```
 
-The focused figures below illustrate individual decisions. A combined decision diagram at the end brings those examples together.
+###### SQL
 
-##### Collapse exact repeated licenses
-First, keep one copy of licenses with identical prepared identity fields and license dates. In this saved snapshot, the 793 additional copies also have identical values in all eight original source columns. Keep the first source row for each repeated record.
+```{sql}
+--| label: sql-format-names
+--| connection: con
+CREATE OR REPLACE TABLE licenses_with_matching_names AS
+SELECT * EXCLUDE (name), regexp_replace(upper(name), '[\s-]', '', 'g') AS name FROM usable_licenses;
+```
+
+```{sql}
+--| label: sql-preview-format-names
+--| connection: con
+SELECT * FROM licenses_with_matching_names LIMIT 6;
+```
+
+###### Excel
+
+In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
+
+```powerquery
+    Formatted = Table.TransformColumns(Eligible, {{"name", each Text.Remove(Text.Upper(_), {" ", "-", "#(tab)", "#(cr)", "#(lf)"}), type text}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+The display joins each selected source row to that same row after formatting. A left join keeps every selected example; `source_row_id` identifies the corresponding license. `distinct()` shows each before-and-after spelling once. This comparison is only a display and does not change the preparation tables.
+
+#### Consolidate consecutive licenses
+Within each matching name, sex, birth year and breed, put licenses in issue-date order. Compare each license only with the preceding license. Keep them in the same estimated dog when either date rule fits; otherwise start a new estimated dog. ZIP may change, but a change uses a narrower renewal window.
+
+This is a chronological heuristic: two different dogs can share these characteristics, and a record between two genuine renewals can prevent their connection. We do not search every possible pair or resolve competing alternatives. Source row number breaks tied issue-date ordering reproducibly; equal issue dates do not qualify as a continuation.
+
+##### Remove exact repeats
+Keep the first source record for each identical set of identifying fields, ZIP and license dates.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: remove-repeated-license-records
@@ -284,769 +599,415 @@ licenses_with_matching_names |>
   licenses_unique
 ```
 
-##### Put two licenses side by side
-Prepare the fields needed to compare licenses, keeping their existing names. Use the same records for both sides, called A and B. These letters identify the sides of the comparison; they do not yet say which license was issued first. `license_records_b <- license_records_a` gives B the whole table held in A, not a single record. Both sides contain the same licenses; nothing is saved to disk.
+###### Python
+
+```{python}
+#| label: py-remove-repeated-license-records
+#| results: asis
+identity_columns = ["name", "sex", "birth_year", "breed"]
+
+license_columns = identity_columns + ["zipcode", "license_issue_date", "license_expiry_date"]
+
+licenses_unique = licenses_with_matching_names.drop_duplicates(license_columns)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-remove-repeated-license-records
+--| connection: con
+CREATE OR REPLACE TABLE licenses_numbered_copies AS
+SELECT *, row_number() OVER (
+  PARTITION BY name, sex, birth_year, breed, zipcode, license_issue_date, license_expiry_date
+  ORDER BY source_row_id) AS copy_number FROM licenses_with_matching_names;
+
+CREATE OR REPLACE TABLE licenses_unique AS
+SELECT * EXCLUDE (copy_number) FROM licenses_numbered_copies WHERE copy_number = 1;
+```
+
+```{sql}
+--| label: sql-preview-remove-repeated-license-records
+--| connection: con
+SELECT * FROM licenses_unique LIMIT 6;
+```
+
+###### Excel
+
+Remove duplicates using name, sex, birth year, breed, ZIP and both license dates. Keep the first source record.
+
+:::
+
+<!-- framework-tabs:end -->
+
+##### Bring the preceding license alongside each record
+`lag()` brings the preceding row's value into the current row. Sorting happens first, and grouping prevents values from carrying over from a different name, sex, birth year or breed. The first license in each group has no preceding license.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
-#| label: prepare-license-pair-columns
+#| label: compare-consecutive-licenses
 licenses_unique |>
-  select(name, sex, birth_year, breed,
-         source_row_id, zipcode,
-         license_issue_date, license_expiry_date) ->
-  license_records_a
-
-license_records_b <- license_records_a
-```
-
-For the walkthrough, follow two actual DEXTER licenses through these steps. The source row numbers select this display example only; they do not restrict the matching pipeline. The HTML displays these records as a table; date-only formatting applies to this preview, not the underlying license fields.
-
-```{r}
-#| label: preview-two-license-records
-example_license_rows <- c(19296, 56815)
-
-license_records_a |>
-  filter(source_row_id %in% example_license_rows) |>
-  select(source_row_id, name, sex, birth_year, breed, zipcode,
-         license_issue_date, license_expiry_date) |>
-  show_table()
-```
-
-Join records whose name, sex, birth year and breed match. The join keeps these four matching columns once. For the other columns, `suffix = c("_a", "_b")` adds the side to the existing name: for example, `license_issue_date_a` and `license_issue_date_b`. Each license still has both an issue date and an expiry date. ZIP is not a join requirement because a dog may have moved.
-
-```{r}
-#| label: pair-matching-licenses
-license_records_a |>
-  inner_join(
-    license_records_b,
-    by = c("name", "sex", "birth_year", "breed"),
-    suffix = c("_a", "_b"),
-    relationship = "many-to-many"
-  ) ->
-  license_pairs
-```
-
-An inner join keeps every matching combination. `relationship = "many-to-many"` acknowledges that several licenses on either side can share these fields. The pairs are candidates for comparison, not established matches to the same dog.
-
-These two records produce four combinations: each record with itself, and the two directions of the comparison. Show their source rows and issue dates side by side.
-
-```{r}
-#| label: preview-license-pair-combinations
-license_pairs |>
-  filter(source_row_id_a %in% example_license_rows,
-         source_row_id_b %in% example_license_rows) |>
-  select(source_row_id_a, source_row_id_b,
-         license_issue_date_a, license_issue_date_b) |>
-  show_table()
-```
-
-##### Put each pair in date order
-Keep pairs where license B was issued after license A. This removes self-matches, reverse copies of a pair and same-day pairs. It establishes the direction of the comparison; the renewal and correction rules below decide whether a pair qualifies for linking.
-
-```{r}
-#| label: order-license-pairs
-license_pairs |>
-  filter(license_issue_date_b > license_issue_date_a) ->
-  license_pairs_in_date_order
-```
-
-Only the forward comparison remains for these two DEXTER licenses: source row 19296 → 56815. Their expiry dates have not been compared yet.
-
-```{r}
-#| label: preview-license-pairs-in-date-order
-license_pairs_in_date_order |>
-  filter(source_row_id_a %in% example_license_rows,
-         source_row_id_b %in% example_license_rows) |>
-  select(source_row_id_a, source_row_id_b,
-         license_issue_date_a, license_issue_date_b) |>
-  show_table()
-```
-
-##### Subtract the license dates
-Subtract license A’s expiry date from license B’s issue date to measure the gap or overlap. Separately, subtract A’s issue date from B’s issue date to measure how close together the licenses were issued.
-
-```{r}
-#| label: subtract-license-dates
-license_pairs_in_date_order |>
+  arrange(license_issue_date, source_row_id) |>
+  group_by(name, sex, birth_year, breed) |>
   mutate(
-    time_from_expiry = license_issue_date_b - license_expiry_date_a,
-    time_between_issues = license_issue_date_b - license_issue_date_a
-  ) ->
-  license_time_differences
+    previous_source_row_id = lag(source_row_id),
+    previous_zipcode = lag(zipcode),
+    previous_issue_date = lag(license_issue_date),
+    previous_expiry_date = lag(license_expiry_date)
+  ) |>
+  ungroup() ->
+  consecutive_licenses
 ```
 
-R gives these differences a time-difference type. Convert them to numeric days so we can compare them with the day windows below. `as.numeric()` is a type conversion; `units = "days"` tells it which unit to use. Without that argument a date-time difference may be expressed in seconds. Negative `days_from_expiry` means overlap; positive means a gap.
+###### Python
+
+```{python}
+#| label: py-compare-consecutive-licenses
+#| results: asis
+licenses_sorted = licenses_unique.sort_values(["license_issue_date", "source_row_id"])
+
+previous_licenses = licenses_sorted.groupby(identity_columns, dropna=False)[["source_row_id", "zipcode", "license_issue_date", "license_expiry_date"]].shift(1)
+
+consecutive_licenses = licenses_sorted.assign(
+    previous_source_row_id=previous_licenses["source_row_id"],
+    previous_zipcode=previous_licenses["zipcode"],
+    previous_issue_date=previous_licenses["license_issue_date"],
+    previous_expiry_date=previous_licenses["license_expiry_date"],
+)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-compare-consecutive-licenses
+--| connection: con
+CREATE OR REPLACE TABLE consecutive_licenses AS
+SELECT *, lag(source_row_id) OVER sequence AS previous_source_row_id,
+       lag(zipcode) OVER sequence AS previous_zipcode,
+       lag(license_issue_date) OVER sequence AS previous_issue_date,
+       lag(license_expiry_date) OVER sequence AS previous_expiry_date
+FROM licenses_unique
+WINDOW sequence AS (PARTITION BY name, sex, birth_year, breed ORDER BY license_issue_date, source_row_id);
+```
+
+```{sql}
+--| label: sql-preview-compare-consecutive-licenses
+--| connection: con
+SELECT * FROM consecutive_licenses LIMIT 6;
+```
+
+###### Excel
+
+Group matching characteristics. Within each group sort by issue date and source row, then shift the preceding record’s columns down by one row. The complete Power Query appears below.
+
+:::
+
+<!-- framework-tabs:end -->
+
+##### Apply the expiry-change and renewal rules
+A **closely issued expiry change** has the same ZIP, issue dates more than zero but no more than 14 days apart, and different expiry dates.
+
+A **renewal** is issued after the preceding license, extends its expiry date, and starts within 30 days before or after the preceding expiry for the same ZIP, or seven days for a different ZIP. Both ZIPs must be recorded. If neither rule fits, the record starts a new estimated dog.
+
+Subtracting dates gives time differences. The next step expresses them as numbers of days so the thresholds are explicit. `case_when()` checks the expiry-change rule first, then the renewal rule.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
-#| label: express-license-gaps-in-days
-license_time_differences |>
+#| label: classify-consecutive-licenses
+consecutive_licenses |>
   mutate(
+    time_between_issues = license_issue_date - previous_issue_date,
+    time_from_expiry = license_issue_date - previous_expiry_date
+  ) |>
+  mutate(
+    days_between_issues = as.numeric(time_between_issues, units = "days"),
     days_from_expiry = as.numeric(time_from_expiry, units = "days"),
-    days_between_issues = as.numeric(time_between_issues, units = "days")
+    renewal_window_days = case_when(
+      is.na(zipcode) | is.na(previous_zipcode) ~ NA_real_,
+      zipcode == previous_zipcode ~ 30,
+      .default = 7
+    )
   ) |>
-  select(-time_from_expiry, -time_between_issues) ->
-  license_date_gaps
-```
-
-For the same DEXTER pair, B was issued four days before A expired, so the expiry difference is −4 days. Their issue dates are 377 days apart. These answer different questions: proximity to expiry suggests a renewal, while proximity between issue dates can suggest a correction.
-
-```{r}
-#| label: preview-license-date-gaps
-license_date_gaps |>
-  filter(source_row_id_a %in% example_license_rows,
-         source_row_id_b %in% example_license_rows) |>
-  select(license_issue_date_a, license_expiry_date_a,
-         license_issue_date_b, license_expiry_date_b,
-         days_from_expiry, days_between_issues) |>
-  show_table()
-```
-
-##### See the license periods overlap
-Each line runs from the recorded issue date (circle) to the expiry date (triangle). These are the same two DEXTER records shown above. This display does not decide whether they belong to one dog.
-
-```{r}
-#| label: plot-example-license-periods
-#| fig-width: 9
-#| fig-height: 3
-license_records_a |>
-  filter(source_row_id %in% example_license_rows) |>
-  mutate(license = case_when(
-    source_row_id == 19296 ~ "License A",
-    source_row_id == 56815 ~ "License B"
+  mutate(connection_reason = case_when(
+    days_between_issues > 0 & days_between_issues <= 14 &
+      zipcode == previous_zipcode & license_expiry_date != previous_expiry_date ~ "Closely issued expiry change",
+    days_between_issues > 0 & license_expiry_date > previous_expiry_date &
+      days_from_expiry >= -renewal_window_days & days_from_expiry <= renewal_window_days ~ "Renewal",
+    .default = "New estimated dog"
   )) ->
-  example_license_periods
-
-license_timeline <- ggplot(example_license_periods, aes(y = license, color = license)) +
-  geom_segment(aes(x = license_issue_date, xend = license_expiry_date,
-                   yend = license), linewidth = 2) +
-  geom_point(aes(x = license_issue_date), shape = 16, size = 3) +
-  geom_point(aes(x = license_expiry_date), shape = 17, size = 3) +
-  scale_y_discrete(limits = c("License B", "License A")) +
-  scale_color_manual(values = c("License A" = "#007C83", "License B" = "#B35C00")) +
-  labs(x = "Recorded license date", y = NULL,
-       title = "DEXTER: two recorded license periods",
-       caption = "Circle = issued; triangle = expires. Both licenses record ZIP 10467.") +
-  theme_minimal() +
-  theme(legend.position = "none")
-
-license_timeline
+  license_connections
 ```
 
-The overlap is short compared with the full license periods. Zoom into January 2024 to see it: B begins on January 17, while A does not expire until January 21. Both lines cover those four days. B’s issue date minus A’s expiry date is therefore −4 days. A positive difference would mean B starts after A ends, leaving a gap; zero means the two dates coincide.
+###### Python
 
-```{r}
-#| label: plot-example-license-overlap
-#| fig-width: 9
-#| fig-height: 3
-# These limits zoom the example display; they do not filter the license data.
-example_zoom_dates <- ymd(c("2024-01-12", "2024-01-26"), tz = "UTC")
-
-license_timeline +
-  coord_cartesian(xlim = example_zoom_dates) +
-  scale_x_datetime(date_breaks = "2 days", date_labels = "%b %d") +
-  labs(title = "Close-up: B starts four days before A expires",
-       caption = "January 17–21: overlapping license periods. The lines continue beyond this close-up.")
+```{python}
+#| label: py-classify-consecutive-licenses
+#| results: asis
+license_connections = consecutive_licenses.assign(
+    days_between_issues=(consecutive_licenses["license_issue_date"] - consecutive_licenses["previous_issue_date"]) / pd.Timedelta(days=1),
+    days_from_expiry=(consecutive_licenses["license_issue_date"] - consecutive_licenses["previous_expiry_date"]) / pd.Timedelta(days=1),
+)
+license_connections["renewal_window_days"] = license_connections["zipcode"].eq(license_connections["previous_zipcode"]).map({True: 30, False: 7})
+license_connections.loc[license_connections["zipcode"].isna() | license_connections["previous_zipcode"].isna(), "renewal_window_days"] = float("nan")
+is_expiry_change = (
+    license_connections["days_between_issues"].gt(0) & license_connections["days_between_issues"].le(14)
+    & license_connections["zipcode"].eq(license_connections["previous_zipcode"])
+    & license_connections["license_expiry_date"].ne(license_connections["previous_expiry_date"])
+).fillna(False)
+is_renewal = (
+    license_connections["days_between_issues"].gt(0)
+    & license_connections["license_expiry_date"].gt(license_connections["previous_expiry_date"])
+    & license_connections["days_from_expiry"].abs().le(license_connections["renewal_window_days"])
+).fillna(False)
+license_connections["connection_reason"] = "New estimated dog"
+license_connections.loc[is_renewal, "connection_reason"] = "Renewal"
+license_connections.loc[is_expiry_change, "connection_reason"] = "Closely issued expiry change"
 ```
 
-##### Consolidate likely license-term changes
-Some licenses are reissued shortly afterward with the same expiry month and day but a later expiry year. Treat these as likely term changes before looking for renewals. Name, sex, birth year and breed already match. Also require the same ZIP and issue dates no more than fourteen days apart. Fourteen days is a judgment call, not a proven boundary. Unknown breeds provide weaker identifying evidence.
+###### SQL
 
-```{r}
-#| label: find-likely-license-term-changes
-term_change_window_days <- 14
+```{sql}
+--| label: sql-classify-consecutive-licenses
+--| connection: con
+CREATE OR REPLACE TABLE license_date_gaps AS
+SELECT *, epoch(license_issue_date - previous_issue_date) / 86400 AS days_between_issues,
+       epoch(license_issue_date - previous_expiry_date) / 86400 AS days_from_expiry,
+       CASE WHEN zipcode IS NULL OR previous_zipcode IS NULL THEN NULL
+            WHEN zipcode = previous_zipcode THEN 30 ELSE 7 END AS renewal_window_days
+FROM consecutive_licenses;
 
-license_date_gaps |>
-  mutate(
-    expiry_month_a = month(license_expiry_date_a),
-    expiry_month_b = month(license_expiry_date_b),
-    expiry_day_a = day(license_expiry_date_a),
-    expiry_day_b = day(license_expiry_date_b),
-    expiry_year_a = year(license_expiry_date_a),
-    expiry_year_b = year(license_expiry_date_b)
-  ) |>
-  filter(zipcode_a == zipcode_b,
-         days_between_issues <= term_change_window_days,
-         expiry_month_a == expiry_month_b,
-         expiry_day_a == expiry_day_b,
-         expiry_year_b > expiry_year_a) ->
-  possible_term_changes
+CREATE OR REPLACE TABLE license_connections AS
+SELECT *, CASE
+ WHEN days_between_issues > 0 AND days_between_issues <= 14 AND zipcode = previous_zipcode
+      AND license_expiry_date != previous_expiry_date THEN 'Closely issued expiry change'
+ WHEN days_between_issues > 0 AND license_expiry_date > previous_expiry_date
+      AND abs(days_from_expiry) <= renewal_window_days THEN 'Renewal'
+ ELSE 'New estimated dog' END AS connection_reason
+FROM license_date_gaps;
 ```
 
-Keep a term-change link only when A has one possible replacement and B has one possible original record. This applies the competition check to term changes themselves, before ordinary renewals can introduce competing links.
-
-```{r}
-#| label: keep-unambiguous-license-term-changes
-possible_term_changes |>
-  group_by(source_row_id_a) |>
-  mutate(possible_replacements = n()) |>
-  ungroup() |>
-  group_by(source_row_id_b) |>
-  mutate(possible_originals = n()) |>
-  ungroup() |>
-  filter(possible_replacements == 1, possible_originals == 1) ->
-  accepted_term_changes
-
-accepted_term_changes |>
-  summarise(term_change_pairs = n())
+```{sql}
+--| label: sql-preview-classify-consecutive-licenses
+--| connection: con
+SELECT * FROM license_connections LIMIT 6;
 ```
 
-In this snapshot, this finds 62 separate pairs. For SCOOPER, the December 19, 2023 license expires January 13, 2027; the January 1, 2024 license extends expiry to January 13, 2029. Retain the January 1 license for renewal matching. That leaves one candidate renewal of the older SCOOPER license instead of two competing candidates. ALMA has the same pattern with issues ten days apart.
+###### Excel
+
+The expiry-change rule is checked first, then the renewal rule. A nonmatching record starts a new estimated dog.
+
+:::
+
+<!-- framework-tabs:end -->
+
+##### Fill the group number down each connected sequence
+Each new estimated dog starts with its source row number as its group number. Continuing licenses start with a missing group number. `fill()` carries the last group number downward until another new estimated dog supplies a new number. There is no repeated matching loop: the date decisions are already complete.
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
-#| label: preview-license-term-changes
-accepted_term_changes |>
-  filter(name %in% c("SCOOPER", "ALMA")) |>
-  select(name, source_row_id_a, source_row_id_b,
-         license_issue_date_a, license_issue_date_b,
-         license_expiry_date_a, license_expiry_date_b) |>
-  show_table()
-```
-
-Remove the replaced licenses from subsequent comparisons. Keep the term-change links so those source records can later receive the same dog group as their replacements. This does not discard their source correspondence.
-
-```{r}
-#| label: use-replacement-licenses-for-renewals
-replaced_license_rows <- accepted_term_changes$source_row_id_a
-
-license_date_gaps |>
-  filter(!source_row_id_a %in% replaced_license_rows,
-         !source_row_id_b %in% replaced_license_rows) ->
-  license_pairs_after_term_changes
-```
-
-##### Draw the matching examples
-This display function reuses the same card layout for the focused examples and the final overview. It selects and draws the calculated decisions passed to it; it does not accept connections or change license groups.
-
-```{r}
-#| label: prepare-license-decision-graphics
-#| code-fold: true
-#| code-summary: "Define the explanatory license-card diagram"
-# Select examples for display only; this table does not make matching decisions.
-tribble(
-  ~source_row_id_a, ~source_row_id_b, ~display_order, ~explanation,
-  52219, 54311, 1, "1. TERM REVISION\nIssues 13 days apart; same expiry month/day.\nLater expiry year; no competing replacement.",
-  5954, 54311, 2, "2. SAME-ZIP RENEWAL\nIssued 12 days before the old expiry.\nWithin 30 days; no competing connection.",
-  16660, 93369, 3, "2. SAME-ZIP PRIORITY — KHLOE\nIssued 19 days after the old expiry.\nThis same-ZIP connection is unambiguous.",
-  18727, 20185, 4, "2. POSSIBLE CORRECTION — MORKIE\nIssues 5 days apart; changed expiry.\nA also has a possible renewal to 58705.",
-  18727, 58705, 5, "2. COMPETING RENEWAL — MORKIE\nIssued 25 days after the old expiry.\nB has two possible previous licenses.",
-  20185, 58705, 6, "2. COMPETING RENEWAL — MORKIE\nIssued 20 days after the old expiry.\nThe same B is claimed by both candidates.",
-  1513, 93369, 7, "3. CROSS-ZIP ALTERNATIVE — KHLOE\nTiming fits: 6 days before expiry.\nB already has an accepted same-ZIP connection.",
-  156, 73735, 8, "3. CROSS-ZIP RENEWAL — OLLIE\nIssued 4 days after expiry; ZIP changes.\nWithin 7 days; no competing connection."
-) ->
-  connection_display_examples
-
-plot_license_connections <- function(connections, example_steps) {
-  connections |>
-    inner_join(connection_display_examples,
-               by = c("source_row_id_a", "source_row_id_b")) |>
-    filter(display_order %in% example_steps) |>
-    arrange(display_order) |>
-    mutate(
-      issue_date_a_text = format(license_issue_date_a, "%Y-%m-%d"),
-      expiry_date_a_text = format(license_expiry_date_a, "%Y-%m-%d"),
-      issue_date_b_text = format(license_issue_date_b, "%Y-%m-%d"),
-      expiry_date_b_text = format(license_expiry_date_b, "%Y-%m-%d")
-    ) |>
-    mutate(
-      display_row = n() - row_number() + 1,
-      record_a = str_glue(
-        "{name} · row {source_row_id_a} · ZIP {zipcode_a}
-        Issued {issue_date_a_text}
-        Expires {expiry_date_a_text}"
-      ),
-      record_b = str_glue(
-        "{name} · row {source_row_id_b} · ZIP {zipcode_b}
-        Issued {issue_date_b_text}
-        Expires {expiry_date_b_text}"
-      ),
-      outcome = case_when(
-        link_accepted ~ "CONNECT",
-        .default = "LEAVE UNRESOLVED"
-      )
-    ) ->
-    connection_display
-
-  ggplot(connection_display, aes(y = display_row)) +
-    geom_tile(aes(x = 1.6), width = 3, height = 0.8, fill = "#EDF2F6") +
-    geom_tile(aes(x = 5.4), width = 3, height = 0.8, fill = "#EDF2F6") +
-    geom_text(aes(x = 1.6, label = record_a), size = 3.1, lineheight = 1.2) +
-    geom_text(aes(x = 5.4, label = record_b), size = 3.1, lineheight = 1.2) +
-    geom_segment(aes(x = 3.2, xend = 3.8, yend = display_row,
-                     color = outcome, linetype = outcome),
-                 linewidth = 0.8, arrow = grid::arrow(length = grid::unit(0.12, "inches"))) +
-    geom_text(aes(x = 7.2, y = display_row + 0.33, label = outcome, color = outcome),
-              hjust = 0, size = 3.2, fontface = "bold") +
-    geom_text(aes(x = 7.2, y = display_row - 0.08, label = explanation),
-              hjust = 0, size = 2.9, lineheight = 1.15) +
-    scale_color_manual(values = c("CONNECT" = "#176B52", "LEAVE UNRESOLVED" = "#996016")) +
-    scale_linetype_manual(values = c("CONNECT" = "solid", "LEAVE UNRESOLVED" = "dashed")) +
-    scale_x_continuous(limits = c(0, 12)) +
-    scale_y_continuous(expand = expansion(add = 0.65)) +
-    labs(title = "Which licenses do our rules connect?",
-         subtitle = "Actual pairs, in preparation order. Green solid arrow = accepted; amber dashed arrow = unresolved.",
-         caption = "These are rule-based estimates, not verified identities. No license is discarded because a pair is unresolved.") +
-    theme_void() +
-    theme(legend.position = "none",
-          plot.background = element_rect(fill = "white", color = NA),
-          plot.title = element_text(size = 17, face = "bold"),
-          plot.subtitle = element_text(size = 11, margin = margin(b = 12)),
-          plot.caption = element_text(size = 10, hjust = 0))
-}
-```
-
-##### See the accepted term revision
-SCOOPER's two records illustrate the shared-expiry rule. This connection is accepted before renewal matching uses the revised license.
-
-```{r}
-#| label: plot-term-revision-example
-#| fig-width: 12
-#| fig-height: 2.5
-accepted_term_changes |>
-  mutate(link_accepted = TRUE) |>
-  plot_license_connections(example_steps = 1)
-```
-
-##### Find other possible expiry corrections
-Accepted term revisions have already been handled. This separate rule considers other changed expiry dates: the same ZIP and issues at most five days apart. The expiry can shorten or lengthen. Name, sex, birth year and breed already match. B is already known to have been issued after A, so this window covers issues one through five days apart. These are candidates, not accepted connections yet.
-
-```{r}
-#| label: find-other-expiry-corrections
-correction_window_days <- 5
-
-license_pairs_after_term_changes |>
-  filter(zipcode_a == zipcode_b,
-         days_between_issues <= correction_window_days,
-         license_expiry_date_b != license_expiry_date_a) |>
-  mutate(link_reason = "possible expiry correction") ->
-  possible_expiry_corrections
-
-possible_expiry_corrections |>
-  select(name, days_between_issues, license_expiry_date_a, license_expiry_date_b) |>
-  preview()
-```
-
-##### Find renewals within the same ZIP
-Look for a later-issued license whose expiry extends beyond the earlier license, with an issue date within thirty days before or after the earlier expiry. A negative gap is overlap; a positive gap is time without an overlapping license. Small overlap can fit early renewal, so overlap alone is not a reason to exclude a pair.
-
-```{r}
-#| label: find-same-zip-renewals
-renewal_window_days <- 30
-
-license_pairs_after_term_changes |>
-  filter(zipcode_a == zipcode_b,
-         license_expiry_date_b > license_expiry_date_a,
-         days_from_expiry >= -renewal_window_days,
-         days_from_expiry <= renewal_window_days) |>
-  mutate(link_reason = "renewal in same ZIP") ->
-  possible_same_zip_renewals
-
-possible_same_zip_renewals |>
-  select(name, zipcode_a, days_from_expiry,
-         license_expiry_date_a, license_issue_date_b) |>
-  preview()
-```
-
-##### Resolve competing connections within a ZIP
-Bring together the two types of same-ZIP candidate. If a pair meets both rules, keep it once with the renewal explanation. Count connections leaving each A license (`possible_successors`), then connections arriving at each B license (`possible_predecessors`). Accept a pair only when each count is one. Multiple same-ZIP candidates remain unresolved; we do not pick the closest date.
-
-```{r}
-#| label: combine-same-zip-candidates
-bind_rows(possible_same_zip_renewals, possible_expiry_corrections) |>
-  distinct(source_row_id_a, source_row_id_b, .keep_all = TRUE) ->
-  same_zip_candidates
-```
-
-```{r}
-#| label: count-same-zip-successors
-same_zip_candidates |>
-  group_by(source_row_id_a) |>
-  mutate(possible_successors = n()) |>
+#| label: group-consecutive-licenses
+license_connections |>
+  mutate(license_group = case_when(
+    connection_reason == "New estimated dog" ~ source_row_id,
+    .default = NA_integer_
+  )) |>
+  group_by(name, sex, birth_year, breed) |>
+  fill(license_group, .direction = "down") |>
   ungroup() ->
-  same_zip_successor_counts
-```
+  licenses_grouped
 
-```{r}
-#| label: review-same-zip-competition
-same_zip_successor_counts |>
-  group_by(source_row_id_b) |>
-  mutate(possible_predecessors = n()) |>
-  ungroup() |>
-  mutate(link_accepted = case_when(
-    possible_successors > 1 ~ FALSE,
-    possible_predecessors > 1 ~ FALSE,
-    .default = TRUE
-  )) ->
-  same_zip_links
-
-same_zip_links |>
-  count(link_reason, link_accepted, name = "candidate_pairs")
-
-same_zip_links |>
-  filter(link_accepted) ->
-  accepted_same_zip_links
-```
-
-##### See the renewal and competition decisions
-SCOOPER has one accepted same-ZIP renewal. MORKIE has competing correction and renewal candidates; the three MORKIE connections remain unresolved. These figures follow the competition check so they show its actual outcomes.
-
-```{r}
-#| label: plot-same-zip-renewal-example
-#| fig-width: 12
-#| fig-height: 2.5
-same_zip_links |>
-  plot_license_connections(example_steps = 2)
-```
-
-```{r}
-#| label: plot-competing-license-examples
-#| fig-width: 12
-#| fig-height: 5
-same_zip_links |>
-  plot_license_connections(example_steps = 4:6)
-```
-
-##### Find renewals across different ZIPs
-A ZIP change is allowed. Use a narrower seven-day window around expiry and the same requirement for a later expiry date. Calculate these candidates separately so their evidence is visible.
-
-```{r}
-#| label: find-cross-zip-renewals
-moving_window_days <- 7
-
-license_pairs_after_term_changes |>
-  filter(zipcode_a != zipcode_b,
-         license_expiry_date_b > license_expiry_date_a,
-         days_from_expiry >= -moving_window_days,
-         days_from_expiry <= moving_window_days) |>
-  mutate(link_reason = "renewal across ZIPs") ->
-  possible_cross_zip_renewals
-
-possible_cross_zip_renewals |>
-  select(name, zipcode_a, zipcode_b, days_from_expiry) |>
-  preview()
-```
-
-##### Give accepted same-ZIP connections priority
-Do not replace an accepted same-ZIP connection with a cross-ZIP alternative. Check each direction separately: A must not already have an accepted successor, and B must not already have an accepted predecessor. A license may still have a predecessor and a successor, allowing several renewals to form a chain. These are matching assumptions; different recorded ZIPs do not prove a move.
-
-```{r}
-#| label: prioritize-same-zip-connections
-licenses_with_same_zip_successors <- accepted_same_zip_links$source_row_id_a
-licenses_with_same_zip_predecessors <- accepted_same_zip_links$source_row_id_b
-
-possible_cross_zip_renewals |>
-  mutate(same_zip_connection_takes_priority = case_when(
-    source_row_id_a %in% licenses_with_same_zip_successors ~ TRUE,
-    source_row_id_b %in% licenses_with_same_zip_predecessors ~ TRUE,
-    .default = FALSE
-  )) ->
-  cross_zip_priority_review
-
-cross_zip_priority_review |>
-  count(same_zip_connection_takes_priority, name = "candidate_pairs")
-
-cross_zip_priority_review |>
-  filter(!same_zip_connection_takes_priority) ->
-  remaining_cross_zip_candidates
-```
-
-##### Resolve competing cross-ZIP connections
-Apply the same one-connection-in-each-direction test to the remaining cross-ZIP candidates. A cross-ZIP candidate is not accepted merely because it survived the priority step.
-
-```{r}
-#| label: count-cross-zip-successors
-remaining_cross_zip_candidates |>
-  group_by(source_row_id_a) |>
-  mutate(possible_successors = n()) |>
-  ungroup() ->
-  cross_zip_successor_counts
-```
-
-```{r}
-#| label: review-cross-zip-competition
-cross_zip_successor_counts |>
-  group_by(source_row_id_b) |>
-  mutate(possible_predecessors = n()) |>
-  ungroup() |>
-  mutate(link_accepted = case_when(
-    possible_successors > 1 ~ FALSE,
-    possible_predecessors > 1 ~ FALSE,
-    .default = TRUE
-  )) ->
-  cross_zip_links
-
-cross_zip_links |>
-  count(link_accepted, name = "candidate_pairs")
-```
-
-##### Collect accepted connections before grouping dogs
-Keep a record of every candidate's outcome, including cross-ZIP alternatives set aside for accepted same-ZIP connections. Grouping starts only after these decisions; it does not choose which licenses match.
-
-```{r}
-#| label: collect-license-link-decisions
-cross_zip_priority_review |>
-  filter(same_zip_connection_takes_priority) |>
-  mutate(link_accepted = FALSE) ->
-  cross_zip_links_set_aside
-
-bind_rows(same_zip_links, cross_zip_links, cross_zip_links_set_aside) |>
-  mutate(same_zipcode = zipcode_a == zipcode_b) ->
-  license_links
-
-license_links |>
-  filter(link_accepted) |>
-  arrange(license_issue_date_b, source_row_id_b) ->
-  accepted_license_links
-
-accepted_license_links |>
-  count(link_reason, name = "accepted_pairs")
-```
-
-The [sensitivity appendix](appendices/license-consolidation-sensitivity.qmd) compares other windows and the alternative without ZIP priority. Unaccepted links remain available for inspection. They are not proof of different dogs.
-
-##### See ZIP priority and an accepted cross-ZIP renewal
-Keep KHLOE's two alternatives together: record 93369 gets an accepted same-ZIP predecessor, so its cross-ZIP alternative is set aside. OLLIE shows that a ZIP change can still be accepted when it fits the timing rule and has no competing connection.
-
-```{r}
-#| label: plot-cross-zip-decision-examples
-#| fig-width: 12
-#| fig-height: 5
-license_links |>
-  plot_license_connections(example_steps = c(3, 7, 8))
-```
-
-#### Assemble estimated dogs from the accepted connections
-The matching decisions are complete. The following table updates only collect connected records into groups, including the source records replaced during term revision. A shared group number means one estimated dog under our rules; it is not a ZIP code or a verified dog identifier.
-
-##### Record where each license gets its group
-For an accepted renewal or five-day expiry correction, license B receives license A’s group. For a fourteen-day term revision, the replaced license A receives its replacement B’s group. Keep both instructions in a table: `source_row_id` is the license receiving the group; `group_source_row` identifies the license supplying it. These are source-record numbers, not ZIP codes.
-
-```{r}
-#| label: record-license-group-assignments
-accepted_license_links |>
-  select(group_source_row = source_row_id_a,
-         source_row_id = source_row_id_b) ->
-  continuation_assignments
-
-accepted_term_changes |>
-  select(group_source_row = source_row_id_b,
-         source_row_id = source_row_id_a) ->
-  replacement_assignments
-
-bind_rows(continuation_assignments, replacement_assignments) ->
-  group_assignments
-```
-
-`bind_rows()` stacks the two sets of instructions. Follow SCOOPER’s three source records in the displays below: the revised renewal 54311 takes the original license 5954’s group, and the replaced renewal 52219 takes 54311’s group.
-
-```{r}
-#| label: preview-scooper-group-assignments
-scooper_source_rows <- c(5954, 52219, 54311)
-
-group_assignments |>
-  filter(source_row_id %in% scooper_source_rows)
-```
-
-##### Start with one group per license
-Initially each license’s group is its own source-row number. The number is a bookkeeping label for an estimated dog, not a verified dog identifier.
-
-```{r}
-#| label: start-license-groups
-licenses_unique |>
-  select(source_row_id) |>
-  mutate(license_group = source_row_id) ->
-  license_groups_table
-
-license_groups_table |>
-  filter(source_row_id %in% scooper_source_rows)
-```
-
-##### Look up the proposed groups
-Look up the current group of the license supplying each assignment. The left join keeps every assignment and matches its `group_source_row` against the group table’s `source_row_id`.
-
-```{r}
-#| label: look-up-license-group-updates
-group_assignments |>
-  left_join(license_groups_table,
-            by = c("group_source_row" = "source_row_id")) |>
-  select(source_row_id, proposed_group = license_group) ->
-  group_updates
-
-group_updates |>
-  filter(source_row_id %in% scooper_source_rows)
-```
-
-##### Apply one round of updates
-Attach the proposed groups to the full table. This left join retains every license, including those with no assignment. When there is no proposed group, keep the existing group; otherwise use the proposed value. Display the old and next groups together before replacing the working table.
-
-```{r}
-#| label: apply-one-license-group-round
-license_groups_table |>
-  left_join(group_updates, by = "source_row_id") |>
-  mutate(next_group = case_when(
-    is.na(proposed_group) ~ license_group,
-    .default = proposed_group
-  )) ->
-  groups_reviewed
-
-groups_reviewed |>
-  filter(source_row_id %in% scooper_source_rows) |>
-  select(source_row_id, license_group, proposed_group, next_group)
-```
-
-Count the changed assignments, then use the next groups as the working table. This count controls repetition; it is not a data-quality guard.
-
-```{r}
-#| label: keep-updated-license-groups
-groups_reviewed |>
-  summarise(changed_records = sum(next_group != license_group)) ->
-  group_change_count
-
-changed_records <- group_change_count$changed_records
-
-groups_reviewed |>
-  select(source_row_id, license_group = next_group) ->
+licenses_grouped |>
+  select(source_row_id, license_group) ->
   license_groups_table
 ```
 
-##### Repeat until the groups stop changing
-One round moves group numbers one connection along. SCOOPER’s revised renewal receives group 5954 in the first round, but its replaced renewal needs a second round to receive that group. Repeat the same lookups and updates until no assignments change. `while` means “repeat this block while the condition is true.” The loop is an additional programming construct; the transformations inside are the table operations shown above.
+###### Python
 
-```{r}
-#| label: repeat-license-group-updates
-while (changed_records > 0) {
-  group_assignments |>
-    left_join(license_groups_table,
-              by = c("group_source_row" = "source_row_id")) |>
-    select(source_row_id, proposed_group = license_group) ->
-    group_updates
+```{python}
+#| label: py-group-consecutive-licenses
+#| results: asis
+licenses_grouped = license_connections.assign(license_group=license_connections["source_row_id"].where(license_connections["connection_reason"].eq("New estimated dog")))
+licenses_grouped["license_group"] = licenses_grouped.groupby(identity_columns, dropna=False)["license_group"].ffill().astype("int64")
+license_groups_table = licenses_grouped[["source_row_id", "license_group"]]
 
-  license_groups_table |>
-    left_join(group_updates, by = "source_row_id") |>
-    mutate(next_group = case_when(
-      is.na(proposed_group) ~ license_group,
-      .default = proposed_group
-    )) ->
-    groups_reviewed
-
-  groups_reviewed |>
-    summarise(changed_records = sum(next_group != license_group)) ->
-    group_change_count
-
-  changed_records <- group_change_count$changed_records
-
-  groups_reviewed |>
-    select(source_row_id, license_group = next_group) ->
-    license_groups_table
-}
-
-license_groups_table |>
-  filter(source_row_id %in% scooper_source_rows)
+from translations.python.display_tables import show_table
+show_table(license_groups_table)
 ```
 
-##### Inspect SCOOPER’s source records
-These recorded dates and ZIPs identify the three licenses shown in the group-update diagram below.
+###### SQL
 
-```{r}
-#| label: show-scooper-source-records
-licenses_unique |>
-  filter(source_row_id %in% scooper_source_rows) |>
-  select(source_row_id, zipcode, license_issue_date, license_expiry_date) |>
-  arrange(license_issue_date) ->
-  scooper_records
+```{sql}
+--| label: sql-group-consecutive-licenses
+--| connection: con
+CREATE OR REPLACE TABLE group_starts AS
+SELECT *, CASE WHEN connection_reason = 'New estimated dog' THEN source_row_id END AS starting_group
+FROM license_connections;
 
-scooper_records
+CREATE OR REPLACE TABLE licenses_grouped AS
+SELECT * EXCLUDE (starting_group), last_value(starting_group IGNORE NULLS) OVER (
+ PARTITION BY name, sex, birth_year, breed ORDER BY license_issue_date, source_row_id
+ ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS license_group
+FROM group_starts;
+
+CREATE OR REPLACE TABLE license_groups_table AS
+SELECT source_row_id, license_group FROM licenses_grouped;
 ```
 
-##### Watch the groups come together
-Each tile is one source license. Within each panel, tiles with the same color belong to the same estimated group. Every record stays visible, including the replaced license. This figure explains group assignments; choosing the representative record comes next.
+```{sql}
+--| label: sql-preview-group-consecutive-licenses
+--| connection: con
+SELECT * FROM license_groups_table LIMIT 6;
+```
+
+###### Excel
+
+Within each sorted group, put the source row number on records starting a new estimated dog, then use Fill Down. This replaces repeated group updates.
+
+```powerquery
+let
+    Raw = Csv.Document(File.Contents(ProjectFolder & "/data/raw/nyc-dogs-2024.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
+    Trimmed = Table.TransformColumns(Headers, List.Transform(Table.ColumnNames(Headers), each {_, Text.Trim, type text})),
+    Missing = Table.ReplaceValue(Table.ReplaceValue(Trimmed, "", null, Replacer.ReplaceValue, Table.ColumnNames(Trimmed)), "NA", null, Replacer.ReplaceValue, Table.ColumnNames(Trimmed)),
+    Numbered = Table.AddIndexColumn(Missing, "source_row_id", 1, 1, Int64.Type),
+    Renamed = Table.RenameColumns(Numbered, {{"animalname", "name"}, {"animalgender", "sex"}, {"animalbirth", "birth_year"}, {"breedname", "breed"}, {"licenseissueddate", "license_issue_date"}, {"licenseexpireddate", "license_expiry_date"}}),
+    Typed = Table.TransformColumnTypes(Renamed, {{"birth_year", Int64.Type}, {"license_issue_date", type datetime}, {"license_expiry_date", type datetime}}, "en-US"),
+    Named = Table.SelectRows(Typed, each [name] <> null and not List.Contains({"UNKNOWN", "NAME NOT PROVIDED", "NONE", "NA", ".", "NONAME"}, [name])),
+    WithAge = Table.AddColumn(Named, "age_at_issue", each Date.Year([license_issue_date]) - [birth_year], Int64.Type),
+    Eligible = Table.SelectRows(WithAge, each [age_at_issue] <> null and [age_at_issue] >= 0 and [age_at_issue] <= 25),
+    Formatted = Table.TransformColumns(Eligible, {{"name", each Text.Remove(Text.Upper(_), {" ", "-", "#(tab)", "#(cr)", "#(lf)"}), type text}}),
+    Identity = {"name", "sex", "birth_year", "breed"},
+    LicenseFields = Identity & {"zipcode", "license_issue_date", "license_expiry_date"},
+    // Buffer the source order so Remove Duplicates retains the first original record.
+    DistinctLicenses = Table.Buffer(Table.Distinct(Table.Buffer(Formatted), LicenseFields)),
+    Sorted = Table.Buffer(Table.Sort(DistinctLicenses, {{"name", Order.Ascending}, {"sex", Order.Ascending}, {"birth_year", Order.Ascending}, {"breed", Order.Ascending}, {"license_issue_date", Order.Ascending}, {"source_row_id", Order.Ascending}})),
+    PreviousFields = Identity & {"source_row_id", "zipcode", "license_issue_date", "license_expiry_date"},
+    PreviousColumns = List.Transform(PreviousFields, each {null} & List.RemoveLastN(Table.Column(Sorted, _), 1)),
+    PreviousNames = List.Transform(PreviousFields, each "previous_" & _),
+    WithPrevious = Table.FromColumns(Table.ToColumns(Sorted) & PreviousColumns, Table.ColumnNames(Sorted) & PreviousNames),
+    IssueGaps = Table.AddColumn(WithPrevious, "days_between_issues", each if [previous_license_issue_date] = null then null else Duration.TotalDays([license_issue_date] - [previous_license_issue_date])),
+    ExpiryGaps = Table.AddColumn(IssueGaps, "days_from_expiry", each if [previous_license_expiry_date] = null then null else Duration.TotalDays([license_issue_date] - [previous_license_expiry_date])),
+    Windows = Table.AddColumn(ExpiryGaps, "renewal_window_days", each if [zipcode] = null or [previous_zipcode] = null then null else if [zipcode] = [previous_zipcode] then 30 else 7),
+    Decisions = Table.AddColumn(Windows, "connection_reason", each
+        if [previous_source_row_id] = null or [name] <> [previous_name] or [sex] <> [previous_sex] or [birth_year] <> [previous_birth_year] or [breed] <> [previous_breed] then "New estimated dog"
+        else if [days_between_issues] = null or [days_between_issues] <= 0 then "New estimated dog"
+        else if [zipcode] <> null and [zipcode] = [previous_zipcode] and [days_between_issues] <= 14 and [license_expiry_date] <> [previous_license_expiry_date] then "Closely issued expiry change"
+        else if [renewal_window_days] <> null and [license_expiry_date] > [previous_license_expiry_date] and Number.Abs([days_from_expiry]) <= [renewal_window_days] then "Renewal"
+        else "New estimated dog"),
+    Starts = Table.AddColumn(Decisions, "license_group", each if [connection_reason] = "New estimated dog" then [source_row_id] else null, Int64.Type),
+    Grouped = Table.Buffer(Table.FillDown(Starts, {"license_group"})),
+    FinalGroups = Table.SelectColumns(Grouped, {"source_row_id", "license_group"}),
+    Earliest = Table.Distinct(Table.Buffer(Table.Sort(Grouped, {{"license_issue_date", Order.Ascending}, {"source_row_id", Order.Ascending}})), {"license_group"}),
+    Prepared = Table.SelectColumns(Earliest, {"source_row_id", "name", "sex", "birth_year", "breed", "zipcode"}),
+    Correspondence = Table.NestedJoin(Formatted, LicenseFields, Grouped, LicenseFields, "Group", JoinKind.LeftOuter),
+    Membership = Table.SelectColumns(Table.ExpandTableColumn(Correspondence, "Group", {"license_group"}), {"source_row_id", "license_group"})
+in
+    [dogs_prepared=Prepared, license_membership=Membership, license_groups_table=FinalGroups]
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+##### Follow actual records through the decisions
+The table shows the preceding license, the date gaps, the rule applied and the resulting group. In the timeline below, circles mark issue dates and triangles mark expiry dates. Records sharing a group color are treated as one estimated dog.
 
 ```{r}
-#| label: show-scooper-consolidation-stages
+#| label: show-consecutive-examples
+#| echo: false
+licenses_grouped |>
+  filter(source_row_id %in% c(5954, 52219, 54311, 19296, 56815)) |>
+  select(name, source_row_id, previous_source_row_id, days_between_issues,
+         days_from_expiry, connection_reason, license_group) |>
+  show_table()
+```
+
+```{r}
+#| label: plot-consecutive-examples
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
-scooper_records |>
-  mutate(stage = "1. Start with three licenses",
-         example_group = source_row_id) ->
-  scooper_before_connections
-
-scooper_records |>
-  left_join(group_assignments, by = "source_row_id") |>
-  mutate(stage = "2. First update round",
-         example_group = case_when(
-           is.na(group_source_row) ~ source_row_id,
-           .default = group_source_row
-         )) ->
-  scooper_after_first_round
-
-scooper_records |>
-  left_join(license_groups_table, by = "source_row_id") |>
-  mutate(stage = "3. Second update round",
-         example_group = license_group) ->
-  scooper_after_second_round
-
-bind_rows(scooper_before_connections,
-          scooper_after_first_round,
-          scooper_after_second_round) |>
-  mutate(
-    license_label = str_glue("Source row {source_row_id}"),
-    tile_label = str_glue("Group {example_group}"),
-    group_color = factor(example_group)
-  ) ->
-  scooper_group_stages
-
-ggplot(scooper_group_stages, aes(x = 1, y = license_label)) +
-  geom_tile(aes(fill = group_color), width = 0.95, height = 0.8) +
-  geom_text(aes(label = tile_label), size = 3.3) +
-  facet_wrap(~stage, nrow = 1) +
-  scale_fill_manual(values = c("5954" = "#B9DCD5",
-                               "52219" = "#F1D3A0",
-                               "54311" = "#C9D2EC")) +
-  scale_y_discrete(limits = c("Source row 54311", "Source row 52219", "Source row 5954")) +
-  labs(x = NULL, y = NULL,
-       title = "SCOOPER: three license records become one estimated dog",
-       subtitle = "Group assignments: 54311 receives from 5954; 52219 receives from 54311.",
-       caption = "A further round changes nothing: the loop stops. Representative selection is a separate step.") +
-  theme_minimal() +
-  theme(legend.position = "none",
-        panel.grid = element_blank(),
-        axis.text.x = element_blank(),
-        strip.text = element_text(face = "bold"))
+licenses_grouped |>
+  filter(source_row_id %in% c(5954, 52219, 54311, 19296, 56815)) |>
+  ggplot(aes(y = factor(source_row_id), color = factor(license_group))) +
+  geom_segment(aes(x = license_issue_date, xend = license_expiry_date,
+                   yend = factor(source_row_id)), linewidth = 1.2) +
+  geom_point(aes(x = license_issue_date), size = 3) +
+  geom_point(aes(x = license_expiry_date), shape = 17, size = 3) +
+  facet_wrap(~name, scales = "free") +
+  labs(x = "License date", y = "Source record", color = "Estimated dog group",
+       title = "Consecutive licenses: date rules create connected sequences") +
+  theme_minimal()
 ```
 
-In the first round, 54311 receives group 5954, while 52219 receives 54311’s starting group. On the second round, 52219 receives group 5954 too. The last panel shows the completed group table for these three licenses. A further round changes nothing, so the loop stops. This illustrates how accepted connections combine records; it adds no matching decisions.
+##### Keep the earliest observed license and preserve source correspondence
+Keep the first license in each sequence for the dog's fields and ZIP. The earliest observed ZIP is our proxy for location around naming; it is not necessarily where the dog was named, and area income is not the owner's measured income. Every eligible source license remains traceable to its estimated dog, including exact repeated copies.
 
-Attach the completed group table to the original distinct licenses. This includes replaced licenses, so we can recover their recorded fields and trace every source record without returning them to renewal matching.
+<!-- framework-tabs:start -->
 
-```{r}
-#| label: attach-license-groups
-licenses_unique |>
-  left_join(license_groups_table, by = "source_row_id") ->
-  licenses_grouped
-```
+::: {.panel-tabset group="framework"}
 
-##### Keep the earliest observed license in each group
-Use the earliest observed license to supply the dog’s ZIP and other recorded fields. We are interested in location around naming, so the earliest available location is a more relevant proxy than the most recent one. It is not necessarily the dog’s first license or where it was named: this single extract can omit earlier records, and ownership may have changed. Neighborhood income also does not establish the owner’s income.
-
-Term-change matching still uses the revised license’s dates. Once the group is established, this selection considers all its source licenses, including the replaced records. In this snapshot there are no tied earliest issue dates among the distinct licenses in a group. Unlinked licenses remain separate estimates; mistaken merges and missed renewals remain possible.
+###### R
 
 ```{r}
 #| label: estimate-individual-dogs
 licenses_grouped |>
-  group_by(license_group) |>
-  slice_min(order_by = license_issue_date, n = 1, with_ties = FALSE) |>
-  ungroup() ->
+  arrange(license_issue_date, source_row_id) |>
+  distinct(license_group, .keep_all = TRUE) ->
   dogs_consolidated
 ```
 
-For SCOOPER, this selects source row 5954, issued in 2021. The later records remain in its group, but do not supply the final ZIP or other retained fields.
+###### Python
 
-```{r}
-#| label: show-earliest-scooper-license
-dogs_consolidated |>
-  filter(source_row_id %in% scooper_source_rows) |>
-  select(source_row_id, name, zipcode, license_issue_date)
+```{python}
+#| label: py-estimate-individual-dogs
+#| results: asis
+dogs_consolidated = licenses_grouped.sort_values(["license_issue_date", "source_row_id"]).drop_duplicates("license_group")
 ```
 
-Keep a separate in-memory correspondence table so every eligible source license, including repeated copies, can be traced to its assigned group:
+###### SQL
+
+```{sql}
+--| label: sql-estimate-individual-dogs
+--| connection: con
+CREATE OR REPLACE TABLE licenses_in_group_order AS
+SELECT *, row_number() OVER (PARTITION BY license_group ORDER BY license_issue_date, source_row_id) AS record_position
+FROM licenses_grouped;
+```
+
+```{sql}
+--| label: sql-preview-estimate-individual-dogs
+--| connection: con
+SELECT * FROM licenses_in_group_order LIMIT 6;
+```
+
+###### Excel
+
+Sort by issue date and keep the first row in each license group.
+
+:::
+
+<!-- framework-tabs:end -->
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: record-license-membership
@@ -1063,26 +1024,52 @@ licenses_with_matching_names |>
   license_membership
 ```
 
-The left join preserves every eligible source row. Its matching fields identify the unique prepared license created above. Group numbers and decision fields stay out of `dogs_prepared`; no CSV is written.
+###### Python
 
-#### Review the connection decisions together
-These are the same examples shown beside their rules, collected in preparation order. Read across each row: license A → license B → the rule and its outcome. Every pair matches name, sex, birth year and breed. Dates are year-month-day. This recap shows matching decisions; the grouping figure above explains how accepted connections become groups.
+```{python}
+#| label: py-record-license-membership
+#| results: asis
+unique_license_groups = licenses_grouped[license_columns + ["license_group"]]
 
-```{r}
-#| label: visualize-license-connection-decisions
-#| fig-width: 12
-#| fig-height: 11
-accepted_term_changes |>
-  mutate(link_accepted = TRUE) ->
-  term_change_display_decisions
-
-bind_rows(term_change_display_decisions, license_links) |>
-  plot_license_connections(example_steps = 1:8)
+license_membership = licenses_with_matching_names.merge(unique_license_groups, on=license_columns, how="left", validate="many_to_one")[["source_row_id", "license_group"]]
 ```
 
-#### Keep the dog fields
+###### SQL
 
-Keep name and ZIP for matching, and sex, birth year and breed for possible further comparisons. The source row number links each dog to its recorded values. Leave the extract year, license dates and report fields out of this analysis table.
+```{sql}
+--| label: sql-record-license-membership
+--| connection: con
+CREATE OR REPLACE TABLE license_membership AS
+SELECT original.source_row_id, grouped.license_group
+FROM licenses_with_matching_names original LEFT JOIN licenses_grouped grouped
+ON original.name IS NOT DISTINCT FROM grouped.name
+AND original.sex IS NOT DISTINCT FROM grouped.sex
+AND original.birth_year IS NOT DISTINCT FROM grouped.birth_year
+AND original.breed IS NOT DISTINCT FROM grouped.breed
+AND original.zipcode IS NOT DISTINCT FROM grouped.zipcode
+AND original.license_issue_date IS NOT DISTINCT FROM grouped.license_issue_date
+AND original.license_expiry_date IS NOT DISTINCT FROM grouped.license_expiry_date;
+```
+
+```{sql}
+--| label: sql-preview-record-license-membership
+--| connection: con
+SELECT * FROM license_membership LIMIT 6;
+```
+
+###### Excel
+
+Merge the original eligible records with their group assignments using the full license fields, preserving exact repeated copies.
+
+:::
+
+<!-- framework-tabs:end -->
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
 
 ```{r}
 #| label: select-dog-fields
@@ -1094,6 +1081,40 @@ dogs_prepared |>
   preview()
 ```
 
+###### Python
+
+```{python}
+#| label: py-select-dog-fields
+#| results: asis
+dogs_prepared = dogs_consolidated[["source_row_id", "name", "sex", "birth_year", "breed", "zipcode"]]
+
+from translations.python.display_tables import show_table
+show_table(dogs_prepared)
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-select-dog-fields
+--| connection: con
+CREATE OR REPLACE TABLE dogs_prepared AS
+SELECT source_row_id, name, sex, birth_year, breed, zipcode FROM licenses_in_group_order WHERE record_position=1;
+```
+
+```{sql}
+--| label: sql-preview-select-dog-fields
+--| connection: con
+SELECT * FROM dogs_prepared LIMIT 6;
+```
+
+###### Excel
+
+Keep source row, name, sex, birth year, breed and ZIP.
+
+:::
+
+<!-- framework-tabs:end -->
+
 #### Cleaning summary
 
 ##### Effect of consolidating licenses
@@ -1102,6 +1123,7 @@ Compare the number of eligible licenses with the number of estimated dogs. The d
 
 ```{r}
 #| label: summarize-license-consolidation
+#| echo: false
 licenses_with_matching_names |>
   nrow() ->
   eligible_license_count
@@ -1125,6 +1147,7 @@ Add the earlier per-ZIP counts to report missing names across all source license
 
 ```{r}
 #| label: summarize-missing-names-overall
+#| echo: false
 missing_by_zip |>
   summarise(
     source_license_records = sum(source_license_records),
@@ -1139,6 +1162,7 @@ Count unknown breeds among estimated dogs using each dog's retained license. In 
 
 ```{r}
 #| label: summarize-dog-characteristics
+#| echo: false
 dogs_consolidated |>
   summarise(
     dogs_with_unknown_breed = sum(breed == "Unknown")
@@ -1150,11 +1174,10 @@ Count the retained licenses whose recorded names contained internal spaces or hy
 
 ```{r}
 #| label: summarize-compound-names
+#| echo: false
 dogs_consolidated |>
   summarise(dogs_with_compound_names = sum(compound_name))
 ```
 
-#### Why keep a sensitivity appendix?
-Sixteen licenses record TEDDY, male, born in 2022, Shih Tzu Crossbreed. Our chosen renewal windows give 14 estimated dogs. Wider windows can reveal competing matches: 60/14-day windows leave 16 estimates, while 90/30-day windows give 14 by accepting different links. Those alternative runs omit both the preliminary term-change step and same-ZIP priority; they illustrate sensitivity rather than isolate a single setting. The five-day correction setting does not affect this example.
-
-Timing is a useful heuristic, not a dog identifier. These differences show how the estimate depends on our assumptions; they do not establish the true number of dogs or a confidence interval. The [sensitivity appendix](appendices/license-consolidation-sensitivity.qmd) contains the alternative runs, possible-correction inspection and aligned license timelines for discussion. They are separate from this notebook’s single preparation rule.
+#### Assumptions and sensitivity
+These are estimated dogs under a consecutive-license rule. Matching characteristics and plausible dates do not establish identity. The [sensitivity appendix](appendices/license-consolidation-sensitivity.qmd) preserves earlier all-pairs experiments for context; its counts describe those alternative rules, not this consecutive-license implementation.
