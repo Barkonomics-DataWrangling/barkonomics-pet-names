@@ -8,8 +8,13 @@
 
 For GitHub workflow integration work, use the existing `aslan/barkonomics-github-integration` branch and `project/barkonomics` adaptation, preserving their original commits and the exact parent pin. The [tooling guide](docs/github-tooling.md) owns current source selection; the spike owns the future live scope. Keep #3 open through usable publication, onboarding and sharing.
 
+- **Income and ZIP–ZCTA data** — [issue #2](https://github.com/Barkonomics-DataWrangling/barkonomics-pet-names/issues/2) · [concept](docs/active-spikes/income-zcta-data.md) · [tasks](docs/active-spikes/income-zcta-data.todo.md). Shweta's R portion on branch `shweta/income-zcta-data`; Aslan's dog and baby-name portion is issue #1.
+
 ## Completed
 - **Agent policy migration** — [archived scope and evidence](docs/archive/agent-policy-migration.md) · [archived tasks](docs/archive/agent-policy-migration.todo.md). Closed 2026-11-02 after explicit adoption, preserved instruction coverage and verified dependency/link/repeatability checks. Current guidance: [agent policies](docs/agent-policies/policy.index.md).
 
 ## Later QA
 - **Agent policy use in a normal contribution:** at the next authorized task, verify a fresh agent discovers the policy index, loads applicable prerequisites once and preserves issue → branch → agent-owned spike → PR review safeguards. Record actual evidence with that contribution; do not run service mutations solely for this check. Migration provenance is in the archived pair above.
+
+## Income preparation review example
+[Suggestions spike](docs/active-spikes/income-preparation-suggestions.md) and [tasks](docs/active-spikes/income-preparation-suggestions.todo.md): illustrative preparation changes for Shweta’s review, separate from both contributor branches and final analysis.
