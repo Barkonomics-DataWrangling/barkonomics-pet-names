@@ -1,6 +1,6 @@
 ---
 attention: live
-reviewed: 2026-11-16
+reviewed: 2026-12-01
 tags: [barkonomics, dog-data, baby-names, r]
 ---
 # Dog and baby-name data tasks
@@ -11,17 +11,17 @@ The contribution asks whether dog names and generational associations differ acr
 ## Current state
 [final-analysis.qmd](../../final-analysis.qmd) runs dog and baby-name preparation with in-memory objects. Preparation produces 96,810 estimated dogs, a 1,400-row top-100 table by decade and a one-column table of 99,538 distinct SSA names. [dog-baby-matching.qmd](../../dog-baby-matching.qmd) includes dog and baby preparation once each; matching produces dogs_with_baby_name_measures with overall recognition, three decade-list columns and average baby birth year. The final report includes this contribution once rather than separately including its preparation notebooks. The optional birth-year reference remains separate under appendices/.
 
-Keep Aslan’s contribution on `aslan/dog-baby-name-data` separate from Shweta’s `shweta/income-zcta-data` contribution. The [component reconciliation spike](component-reconciliation.md) tracks ownership, preparation review and proposed changes. The [analysis reconciliation spike](analysis-reconciliation.md) waits on that baseline and owns the later matching, joins and final report assembly decisions. Aslan’s preparation walkthrough continues under issue #1 and PR #11.
+Keep Aslan’s contribution on `aslan/dog-baby-name-data` separate from Shweta’s `shweta/income-zcta-data` contribution. The [component reconciliation spike](component-reconciliation.md) tracks ownership, preparation review and proposed changes. The [shared-analysis spike](shared-final-analysis.md) owns the implemented income join, comparisons and shared review. Aslan’s preparation walkthrough continues under issue #1 and PR #11.
 ## To Do
-- After the component baseline, address matching and the migration into the final report under the [analysis reconciliation tasks](analysis-reconciliation.todo.md). Keep the branches separate until integration is agreed.
-- Publish the settled notebook and visualization checkpoint to existing PR #11 when authorized; keep Shweta’s branch separate.
-- When Aslan resumes income work, review Shweta’s contribution and agree its integration. Do not restore a copied output as an interim dependency.
-- Settle which recognition/generation choices need joint agreement and identify the course synonym requirement's concrete treatment. Aslan has selected broader SSA recognition and overlapping top-100 decade flags; shared review and the synonym requirement remain pending.
+- Review the proposed income handoff and shared findings under [issue #12](https://github.com/Barkonomics-DataWrangling/barkonomics-pet-names/issues/12); preserve preparation branch ownership.
+- Confirm the course synonym requirement's concrete treatment in the assembled report; do not equate case formatting alone with synonym handling.
+- Translate the settled R outputs under [issue #14](https://github.com/Barkonomics-DataWrangling/barkonomics-pet-names/issues/14), beginning with baby-name preparation. No new R rule review is required to start that plan.
 ## Ready for Human QA
 - Aslan: enable Positron inline output and run each preparation notebook from its setup chunk downward. Confirm the six-row previews appear beneath the transformation chunks and the full tables remain inspectable through the notebook console or Variables pane. Each file has its own session in inline mode.
 - Aslan: continue the named R transformations one chunk at a time and use source_row_id to inspect source licenses. Confirm the explanations are comfortable for the interview.
-- Shared acceptance: review the dog and baby-name preparation and matching through issue #1 and its PR. Income integration is deferred.
+- Shared acceptance: review the dog and baby-name preparation and matching through issue #1 and PR #11. Implemented income integration and proposed shared findings are in issue #12 / PR #13.
 ## Done
+- December 1 status reconciliation: matching and all four measures are implemented; notebook and visualization checkpoints are published in PR #11. Income integration and comparison choices have an implemented proposal in PR #13; Shweta’s acceptance remains open. The superseded pending matching/publication tasks are complete.
 - November 26: Reviewed the accumulated notebook changes. Removed standalone total-birth and example-name-count plots duplicated by the approved dual-axis average illustrations; retained the percentage chart, per-measure illustrations and final recap. Aligned explanatory wording with highest-ranked decades and weighted average birth year. Updated current matching/include status in the run guide, dictionary and work records. Fresh before/after baby-notebook execution produced identical values and types for all seven preparation outputs; the secondary-axis conversion also passed. No commit or publication in this pass.
 - November 19: Rename the temporary matching notebook from baby-dog-join.qmd to dog-baby-analysis.qmd and update the final report include and maintained links. Keep its R code unchanged and disabled pending matching review. The later migration into final-analysis.qmd remains pending; dog and baby preparation each have one include.
 - November 18: Added six-row previews after nine dog-preparation steps and six baby-preparation steps, preserving the existing summaries and data transformations. The all-name character vector is displayed through a temporary table without changing the saved vector. Documented Positron inline sessions and interactive View() usage. The full report renders successfully in a temporary directory; no HTML was added to the repository. Visual confirmation in Positron remains in Human QA.

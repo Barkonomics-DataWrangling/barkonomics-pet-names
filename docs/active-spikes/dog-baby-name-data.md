@@ -1,19 +1,19 @@
 ---
 attention: live
-reviewed: 2026-11-12
+reviewed: 2026-12-01
 tags: [barkonomics, dog-data, baby-names, r]
 ---
 # Dog and baby-name data
 ## Purpose and ownership
 Prepare Aslan's dog-license and SSA baby-name portion under [issue #1](https://github.com/Barkonomics-DataWrangling/barkonomics-pet-names/issues/1), starting in R. This spike belongs to the agent working in the current planning conversation. [Tasks and evidence](dog-baby-name-data.todo.md) track execution. Shweta owns income and ZIP–ZCTA preparation under [issue #2](https://github.com/Barkonomics-DataWrangling/barkonomics-pet-names/issues/2); shared research definitions and the integration contract remain joint decisions.
 
-Aslan authorized completing the first handoff after selecting the research and cleaning rules, including retaining recorded identifying attributes and reporting preparation findings separately. The R contribution uses simple, explainable course techniques for his individual interview. The assignment prioritizes demonstrating data cleaning and preparation; finding a statistical association is not required. The user requires branch-based work, spike records, and eventual publication through an issue-linked PR that makes changes, review and acceptance inspectable to Shweta. The [three notebooks](../../data/README.md#run-the-analysis) contain the implementation, running together in one R session; issue #1 and its eventual PR own coordination and review. This does not establish that Shweta has reviewed or accepted any choices.
+Aslan authorized completing the first handoff after selecting the research and cleaning rules, including retaining recorded identifying attributes and reporting preparation findings separately. The R contribution uses simple, explainable course techniques for his individual interview. The assignment prioritizes demonstrating data cleaning and preparation; finding a statistical association is not required. The user requires branch-based work, spike records, and eventual publication through an issue-linked PR that makes changes, review and acceptance inspectable to Shweta. The [three notebooks](../../data/README.md#run-the-analysis) contain the implementation, running together in one R session; issue #1 and PR #11 own coordination and review. This does not establish that Shweta has reviewed or accepted any choices.
 ## Research frame
 Ask whether dog names differ across higher- and lower-income NYC neighborhoods, and whether their names match different baby-name decades. Diffusion between socioeconomic groups and eventually to dog names is the motivating hypothesis. The available national baby-name counts and 2024 dog licenses can describe generational associations. They do not identify a historical sequence of naming by household income.
 
-Use the top 100 names in every complete SSA decade from 1880–2019. Sum across years and sex, rank by birth count and break ties alphabetically. A name may match multiple decades. Overall recognition uses published records across those complete decades. Keep the top-100 table by decade and the separate one-column table of all recorded names; review matching independently.
+Use the top 100 names in every complete SSA decade from 1880–2019. Sum across years and sex, rank by birth count and break ties alphabetically. A name may match multiple decades. Overall recognition uses published records across those complete decades. Keep the top-100 table by decade and the separate one-column table of all recorded names; matching is implemented in dog-baby-matching.qmd.
 
-Use only the 2024 dog extract. For comparisons over time, use the recorded birth_year directly as a proxy for when a dog was named. Describe the groups as dog birth cohorts represented in the 2024 extract, with naming year approximated by birth year. Develop cohort grouping and comparisons with baby-name decades in a separate working notebook for now; move the agreed dog–baby analysis into final-analysis.qmd during Thursday reconciliation. The preparation retains birth_year without inventing a separate naming-date field.
+Use only the 2024 dog extract. Preparation retains birth_year without inventing a naming-date field. The implemented dog–baby matching notebook attaches national name references; the shared final analysis attaches income and owns comparisons. Dog-birth-cohort analysis is not part of the current implemented comparison set.
 ## Contribution context
 The contribution branch is `aslan/dog-baby-name-data`, reviewed through [PR #11](https://github.com/Barkonomics-DataWrangling/barkonomics-pet-names/pull/11). The existing issue is the shared outcome and acceptance record; this spike holds the detailed reasoning and execution evidence. Keep public-source findings and project decisions here; private meeting material remains with its owner.
 
@@ -36,7 +36,7 @@ helpers.R            # Shared table preview function.
 appendices/          # Optional birth-year reference and its six-row lookup.
 ```
 
-Keep source snapshots in Git. Prepared objects remain in memory; final-analysis.html shows cleaning, preparation and name matching. No generated CSVs, separate chart images or checks notebook are retained. The dog CSV is 11,139,556 bytes. All 146 annual SSA files and the source readme remain in data/raw/ssa/, totaling 28,255,978 bytes; the reference uses the 140 complete-decade files. Income work and its dependencies are deferred.
+Keep source snapshots in Git. Prepared objects remain in memory; final-analysis.html shows cleaning, preparation and name matching. No generated CSVs, separate chart images or checks notebook are retained. The dog CSV is 11,139,556 bytes. All 146 annual SSA files and the source readme remain in data/raw/ssa/, totaling 28,255,978 bytes; the reference uses the 140 complete-decade files. Income preparation and the shared comparisons are implemented separately under [issue #12](https://github.com/Barkonomics-DataWrangling/barkonomics-pet-names/issues/12) and PR #13.
 
 Use 2024 as the starting dog extract, following Aslan's November 5 direction. This is the initial working choice, not a decision to pool years or claim unique dogs. For SSA, the national bulk download offers the reference source; preserve its readme and derive the chosen time window explicitly. Initial profiling should report schema, row counts, missingness and duplicate-looking records before adopting irreversible cleaning assumptions.
 ## Implementation approach
