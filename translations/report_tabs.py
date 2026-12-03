@@ -46,11 +46,12 @@ for filename, steps in mapping.items():
             python = "\n".join((root / f'translations/python/{spec["module"]}.py').read_text().splitlines()[first - 1:last])
         sql = sql_steps(spec["module"], spec.get("sql", []))
         if spec.get("python_after"):
-            python += "\n\n" + spec["python_after"]
+            python += "\n\nfrom translations.python.display_tables import show_table\nshow_table(" + spec["python_after"] + ")"
         if spec.get("sql_before"):
             sql = spec["sql_before"] + "\n\n" + sql
-        if spec.get("sql_after"):
-            sql += "\n\n" + spec["sql_after"]
+        sql_preview = spec.get("sql_after", "")
+        if not sql_preview and spec.get("sql"):
+            sql_preview = f"SELECT * FROM {spec['sql'][-1]} LIMIT 6;"
         excel = spec["excel"]
         if spec.get("excel_query"):
             excel += "\n\n```powerquery\n" + (root / f'translations/excel/queries/{spec["excel_query"]}.pq').read_text().strip() + "\n```"
@@ -58,11 +59,16 @@ for filename, steps in mapping.items():
             query, first, last = spec["excel_lines"]
             lines = (root / f"translations/excel/queries/{query}.pq").read_text().splitlines()[first - 1:last]
             excel += "\n\n```powerquery\n" + "\n".join(lines) + "\n```"
+        if spec.get("excel_preview"):
+            preview_path = root / f'translations/excel/previews/{spec["excel_preview"]}.html'
+            excel += '\n\n```{=html}\n' + preview_path.read_text() + '\n```'
         tabs = '\n\n'.join([
             '<!-- framework-tabs:start -->', '::: {.panel-tabset group="framework"}',
             '###### R', match[0], '###### Python',
-            f'```{{python}}\n#| label: py-{label}\n{python.strip()}\n```',
-            '###### SQL', f'```{{sql}}\n--| label: sql-{label}\n--| connection: con\n{sql.strip()}\n```',
+            f'```{{python}}\n#| label: py-{label}\n#| results: asis\n{python.strip()}\n```',
+            '###### SQL',
+            (f'```{{sql}}\n--| label: sql-{label}\n--| connection: con\n{sql.strip()}\n```' if sql.strip() else ''),
+            (f'```{{sql}}\n--| label: sql-preview-{label}\n--| connection: con\n{sql_preview.strip()}\n```' if sql_preview.strip() else ''),
             '###### Excel', excel, ':::', '<!-- framework-tabs:end -->',
         ])
         source = source[:match.start()] + tabs + source[match.end():]

@@ -41,6 +41,7 @@ zip_crosswalk <- readxl::read_excel(
 
 ```{python}
 #| label: py-read-zip-crosswalk
+#| results: asis
 import json
 import pandas as pd
 
@@ -48,6 +49,9 @@ zip_crosswalk = pd.read_excel(
     "data/raw/ZIPCodetoZCTACrosswalk2024UDS.xlsx", sheet_name="ZiptoZCTA", dtype="str", keep_default_na=False,
 ).rename(columns={"ZIP_CODE": "zipcode", "PO_NAME": "post_office", "STATE": "state", "ZCTA": "zcta", "ZIP_JOIN_TYPE": "zip_join_type"})
 zip_crosswalk = zip_crosswalk.replace("", pd.NA)
+
+from translations.python.display_tables import show_table
+show_table(zip_crosswalk)
 ```
 
 ###### SQL
@@ -61,7 +65,11 @@ LOAD excel;
 CREATE OR REPLACE TABLE zip_crosswalk AS
 SELECT ZIP_CODE AS zipcode, PO_NAME AS post_office, STATE AS state, nullif(trim(ZCTA), '') AS zcta, ZIP_JOIN_TYPE AS zip_join_type
 FROM read_xlsx('data/raw/ZIPCodetoZCTACrosswalk2024UDS.xlsx', sheet='ZiptoZCTA', all_varchar=true);
+```
 
+```{sql}
+--| label: sql-preview-read-zip-crosswalk
+--| connection: con
 SELECT * FROM zip_crosswalk LIMIT 6;
 ```
 
@@ -121,6 +129,7 @@ zip_crosswalk |>
 
 ```{python}
 #| label: py-flag-nyc-zips
+#| results: asis
 nyc_prefixes = pd.DataFrame([
     ["100", "Manhattan"], ["101", "Manhattan"], ["102", "Manhattan"],
     ["103", "Staten Island"], ["104", "Bronx"], ["111", "Queens"],
@@ -130,6 +139,9 @@ zip_with_prefixes = zip_crosswalk.assign(zip_prefix=zip_crosswalk["zipcode"].str
 zip_with_boroughs = zip_with_prefixes.merge(nyc_prefixes, on="zip_prefix", how="left", validate="many_to_one")
 zip_with_boroughs.loc[zip_with_boroughs["zipcode"].isin(["11004", "11005"]), "borough"] = "Queens"
 zip_areas = zip_with_boroughs.assign(in_nyc=zip_with_boroughs["borough"].notna())
+
+from translations.python.display_tables import show_table
+show_table(zip_areas)
 ```
 
 ###### SQL
@@ -148,7 +160,11 @@ FROM zip_crosswalk crosswalk LEFT JOIN nyc_prefixes ON substr(zipcode, 1, 3)=zip
 
 CREATE OR REPLACE TABLE zip_areas AS
 SELECT *, borough IS NOT NULL AS in_nyc FROM zip_with_boroughs;
+```
 
+```{sql}
+--| label: sql-preview-flag-nyc-zips
+--| connection: con
 SELECT * FROM zip_areas LIMIT 6;
 ```
 
@@ -191,9 +207,13 @@ income_raw[-1, ] |>
 
 ```{python}
 #| label: py-read-saved-census-income
+#| results: asis
 with open("data/raw/acs5_2024_b19013_zcta.json") as source:
     income_raw = json.load(source)
 income_records = pd.DataFrame(income_raw[1:], columns=income_raw[0])
+
+from translations.python.display_tables import show_table
+show_table(income_records)
 ```
 
 ###### SQL
@@ -219,7 +239,11 @@ SELECT row_position, headers.column_name, json_extract_string(cell.value, '$') A
 FROM income_json_rows, json_each(fields) cell
 JOIN income_json_headers headers ON CAST(cell.key AS INTEGER)=headers.column_position
 WHERE row_position>0;
+```
 
+```{sql}
+--| label: sql-preview-read-saved-census-income
+--| connection: con
 SELECT * FROM income_json_cells LIMIT 6;
 ```
 
@@ -260,7 +284,11 @@ income_records |>
 
 ```{python}
 #| label: py-select-income-fields
+#| results: asis
 income_fields = income_records.rename(columns={"zip code tabulation area": "zcta", "B19013_001E": "income", "B19013_001M": "income_margin_of_error"})[["zcta", "income", "income_margin_of_error"]]
+
+from translations.python.display_tables import show_table
+show_table(income_fields)
 ```
 
 ###### SQL
@@ -274,7 +302,11 @@ SELECT row_position,
  max(field_value) FILTER (WHERE column_name='B19013_001E') AS income,
  max(field_value) FILTER (WHERE column_name='B19013_001M') AS income_margin_of_error
 FROM income_json_cells GROUP BY row_position;
+```
 
+```{sql}
+--| label: sql-preview-select-income-fields
+--| connection: con
 SELECT * FROM income_fields LIMIT 6;
 ```
 
@@ -313,7 +345,11 @@ income_fields |>
 
 ```{python}
 #| label: py-convert-income-amounts
+#| results: asis
 income_numbers = income_fields.assign(income=pd.to_numeric(income_fields["income"]), income_margin_of_error=pd.to_numeric(income_fields["income_margin_of_error"]))
+
+from translations.python.display_tables import show_table
+show_table(income_numbers)
 ```
 
 ###### SQL
@@ -323,7 +359,11 @@ income_numbers = income_fields.assign(income=pd.to_numeric(income_fields["income
 --| connection: con
 CREATE OR REPLACE TABLE income_numbers AS
 SELECT zcta, CAST(income AS DOUBLE) AS income, CAST(income_margin_of_error AS DOUBLE) AS income_margin_of_error FROM income_fields;
+```
 
+```{sql}
+--| label: sql-preview-convert-income-amounts
+--| connection: con
 SELECT * FROM income_numbers LIMIT 6;
 ```
 
@@ -376,12 +416,16 @@ income_numbers |>
 
 ```{python}
 #| label: py-clean-income-special-values
+#| results: asis
 income_with_status = income_numbers.assign(income_status="estimate")
 income_with_status.loc[income_with_status["income"] < 0, "income_status"] = "no estimate"
 income_with_status.loc[income_with_status["income"] == 250001, "income_status"] = "$250,000 or more"
 income_clean = income_with_status.copy()
 income_clean.loc[income_clean["income_status"] != "estimate", "income"] = float("nan")
 income_clean.loc[income_clean["income_margin_of_error"] < 0, "income_margin_of_error"] = float("nan")
+
+from translations.python.display_tables import show_table
+show_table(income_clean)
 ```
 
 ###### SQL
@@ -396,7 +440,11 @@ CREATE OR REPLACE TABLE income_clean AS
 SELECT zcta, CASE WHEN income_status='estimate' THEN income END AS income,
  CASE WHEN income_margin_of_error>=0 THEN income_margin_of_error END AS income_margin_of_error, income_status
 FROM income_with_status;
+```
 
+```{sql}
+--| label: sql-preview-clean-income-special-values
+--| connection: con
 SELECT * FROM income_clean LIMIT 6;
 ```
 
@@ -447,12 +495,16 @@ income_with_precision |>
 
 ```{python}
 #| label: py-describe-income-precision
+#| results: asis
 income_standard_errors = income_clean.assign(income_standard_error=income_clean["income_margin_of_error"] / 1.645)
 income_with_precision = income_standard_errors.assign(income_cv=income_standard_errors["income_standard_error"] / income_standard_errors["income"])
 area_income = income_with_precision.assign(income_reliability="unreliable").drop(columns="income_standard_error")
 area_income.loc[area_income["income_cv"] < 0.30, "income_reliability"] = "use with care"
 area_income.loc[area_income["income_cv"] < 0.15, "income_reliability"] = "reliable"
 area_income.loc[area_income["income_cv"].isna(), "income_reliability"] = "cannot calculate"
+
+from translations.python.display_tables import show_table
+show_table(area_income)
 ```
 
 ###### SQL
@@ -466,7 +518,11 @@ SELECT *, (income_margin_of_error / 1.645) / income AS income_cv FROM income_cle
 CREATE OR REPLACE TABLE area_income AS
 SELECT *, CASE WHEN income_cv IS NULL THEN 'cannot calculate' WHEN income_cv<0.15 THEN 'reliable'
  WHEN income_cv<0.30 THEN 'use with care' ELSE 'unreliable' END AS income_reliability FROM income_with_precision;
+```
 
+```{sql}
+--| label: sql-preview-describe-income-precision
+--| connection: con
 SELECT * FROM area_income LIMIT 6;
 ```
 
@@ -512,11 +568,15 @@ area_income |>
 
 ```{python}
 #| label: py-assign-area-income-bands
+#| results: asis
 area_income_grouped = area_income.assign(income_group=pd.Series(pd.NA, index=area_income.index, dtype="object"))
 area_income_grouped.loc[area_income_grouped["income"] < 50000, "income_group"] = "Under $50,000"
 area_income_grouped.loc[area_income_grouped["income"].between(50000, 100000, inclusive="left"), "income_group"] = "$50,000–under $100,000"
 area_income_grouped.loc[area_income_grouped["income"].between(100000, 150000, inclusive="left"), "income_group"] = "$100,000–under $150,000"
 area_income_grouped.loc[(area_income_grouped["income"] >= 150000) | (area_income_grouped["income_status"] == "$250,000 or more"), "income_group"] = "$150,000 or more"
+
+from translations.python.display_tables import show_table
+show_table(area_income_grouped)
 ```
 
 ###### SQL
@@ -529,7 +589,11 @@ SELECT *, CASE WHEN income_status='$250,000 or more' THEN '$150,000 or more'
  WHEN income<50000 THEN 'Under $50,000' WHEN income<100000 THEN '$50,000–under $100,000'
  WHEN income<150000 THEN '$100,000–under $150,000' WHEN income>=150000 THEN '$150,000 or more' END AS income_group
 FROM area_income;
+```
 
+```{sql}
+--| label: sql-preview-assign-area-income-bands
+--| connection: con
 SELECT * FROM area_income_grouped LIMIT 6;
 ```
 
@@ -576,7 +640,11 @@ zip_areas |>
 
 ```{python}
 #| label: py-prepare-zip-income
+#| results: asis
 zip_income = zip_areas.merge(area_income_grouped, on="zcta", how="left", validate="many_to_one")[["zipcode", "zcta", "borough", "in_nyc", "income", "income_margin_of_error", "income_status", "income_group", "income_cv", "income_reliability"]]
+
+from translations.python.display_tables import show_table
+show_table(zip_income)
 ```
 
 ###### SQL
@@ -587,7 +655,11 @@ zip_income = zip_areas.merge(area_income_grouped, on="zcta", how="left", validat
 CREATE OR REPLACE TABLE zip_income AS
 SELECT zipcode, zcta, borough, in_nyc, income, income_margin_of_error, income_status, income_group, income_cv, income_reliability
 FROM zip_areas LEFT JOIN area_income_grouped USING (zcta);
+```
 
+```{sql}
+--| label: sql-preview-prepare-zip-income
+--| connection: con
 SELECT * FROM zip_income LIMIT 6;
 ```
 
@@ -599,6 +671,101 @@ These applied steps in the `zip_income` query prepare the lookup from the saved 
     Joined = Table.NestedJoin(Areas, "zcta", Bands, "zcta", "Income", JoinKind.LeftOuter),
     Expanded = Table.ExpandTableColumn(Joined, "Income", {"income", "income_margin_of_error", "income_status", "income_group", "income_cv", "income_reliability"}),
     Prepared = Table.SelectColumns(Expanded, {"zipcode", "zcta", "borough", "in_nyc", "income", "income_margin_of_error", "income_status", "income_group", "income_cv", "income_reliability"})
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>zipcode</th>
+      <th>zcta</th>
+      <th>borough</th>
+      <th>in_nyc</th>
+      <th>income</th>
+      <th>income_margin_of_error</th>
+      <th>income_status</th>
+      <th>income_group</th>
+      <th>income_cv</th>
+      <th>income_reliability</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>00501</td>
+      <td>11742</td>
+      <td>None</td>
+      <td>False</td>
+      <td>125162</td>
+      <td>14187</td>
+      <td>estimate</td>
+      <td>$100,000–under $150,000</td>
+      <td>0.068905</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>00544</td>
+      <td>11742</td>
+      <td>None</td>
+      <td>False</td>
+      <td>125162</td>
+      <td>14187</td>
+      <td>estimate</td>
+      <td>$100,000–under $150,000</td>
+      <td>0.068905</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>11742</td>
+      <td>11742</td>
+      <td>None</td>
+      <td>False</td>
+      <td>125162</td>
+      <td>14187</td>
+      <td>estimate</td>
+      <td>$100,000–under $150,000</td>
+      <td>0.068905</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>00601</td>
+      <td>00601</td>
+      <td>None</td>
+      <td>False</td>
+      <td>19454</td>
+      <td>1546</td>
+      <td>estimate</td>
+      <td>Under $50,000</td>
+      <td>0.048310</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>00602</td>
+      <td>00602</td>
+      <td>None</td>
+      <td>False</td>
+      <td>21420</td>
+      <td>1811</td>
+      <td>estimate</td>
+      <td>Under $50,000</td>
+      <td>0.051396</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>00603</td>
+      <td>00603</td>
+      <td>None</td>
+      <td>False</td>
+      <td>20933</td>
+      <td>1650</td>
+      <td>estimate</td>
+      <td>Under $50,000</td>
+      <td>0.047917</td>
+      <td>reliable</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>zip_income</code>. Showing 6 of 41,061 rows.</p></div>
+
 ```
 
 :::

@@ -1,6 +1,6 @@
 ---
 title: "Barkonomics: Dog Names and Neighborhood Income"
-subtitle: "Working project draft"
+subtitle: "A four-framework data-wrangling project"
 author:
   - Shweta Mayur Goradia
   - Aslan French
@@ -25,7 +25,7 @@ The discussion of baby names in *Freakonomics* prompted us to ask whether dog na
 
 Do dogs in different-income New York City neighborhoods have different names? We also want to compare those names with names given to babies in different decades. The wrangling involves preparing license records, combining annual baby-name files and relating postal ZIP codes to Census income areas. Area income describes a neighborhood, not an individual dog owner's income.
 
-This draft runs dog–baby preparation and the proposed ZIP-to-income preparation in R, then attaches income, reports coverage and selects NYC dogs with ordinary or capped income estimates. The income preparation is a review proposal derived from Shweta’s contribution; its inclusion here does not imply shared acceptance. The comparisons cover historical top-100 name matches, overall SSA recognition, average baby-name years, peak-count and highest-ranked decades, and an equal-dog-weighted income trend. The R analysis is ready for collaborator review. Python pandas and DuckDB SQL reproduce the checked preparation and analysis outputs. Excel Power Query translations are provided alongside them; native workbook verification is still in progress.
+The workflow prepares dog licenses, historical baby-name references and a ZIP-to-income lookup, then joins them to compare names across NYC income bands. The income preparation builds on Shweta’s contribution. The comparisons cover historical top-100 name matches, overall SSA recognition, average baby-name years, peak-count and highest-ranked decades, and an equal-dog-weighted income trend. R, Python pandas, DuckDB SQL and native Excel Power Query produce matching checked preparation and analysis outputs. Counts, categories and decade memberships agree exactly; calculated numeric measures agree within the documented floating-point tolerances.
 
 <!-- Report structure adapted from https://howisonlab.github.io/datawrangling/current/project_examples/final_project_template.html. -->
 
@@ -100,10 +100,14 @@ dogs_with_income |>
 
 ```{python}
 #| label: py-attach-income-to-dogs
+#| results: asis
 import pandas as pd
 import statsmodels.formula.api as smf
 
 dogs_with_income = dogs_with_baby_name_measures.merge(zip_income, on="zipcode", how="left", validate="many_to_one")
+
+from translations.python.display_tables import show_table
+show_table(dogs_with_income)
 ```
 
 ###### SQL
@@ -113,7 +117,11 @@ dogs_with_income = dogs_with_baby_name_measures.merge(zip_income, on="zipcode", 
 --| connection: con
 CREATE OR REPLACE TABLE dogs_with_income AS
 SELECT * FROM dogs_with_baby_name_measures LEFT JOIN zip_income USING (zipcode);
+```
 
+```{sql}
+--| label: sql-preview-attach-income-to-dogs
+--| connection: con
 SELECT * FROM dogs_with_income LIMIT 6;
 ```
 
@@ -124,6 +132,171 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 ```powerquery
     IncomeLookup = Table.NestedJoin(dogs_with_baby_name_measures, "zipcode", zip_income, "zipcode", "Income", JoinKind.LeftOuter),
     Joined = Table.ExpandTableColumn(IncomeLookup, "Income", List.RemoveItems(Table.ColumnNames(zip_income), {"zipcode"})),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>source_row_id</th>
+      <th>name</th>
+      <th>sex</th>
+      <th>birth_year</th>
+      <th>breed</th>
+      <th>zipcode</th>
+      <th>name_appears_in_ssa</th>
+      <th>top100_decades</th>
+      <th>peak_birth_count_decades</th>
+      <th>best_rank_decades</th>
+      <th>average_baby_birth_year</th>
+      <th>zcta</th>
+      <th>borough</th>
+      <th>in_nyc</th>
+      <th>income</th>
+      <th>income_margin_of_error</th>
+      <th>income_status</th>
+      <th>income_group</th>
+      <th>income_cv</th>
+      <th>income_reliability</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>262</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2015</td>
+      <td>American Pit Bull Terrier/Pit Bull</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>22903</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2022</td>
+      <td>Unknown</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>44513</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2022</td>
+      <td>Unknown</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>54590</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2013</td>
+      <td>Unknown</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>74978</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2018</td>
+      <td>Shih Tzu</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>69499</td>
+      <td>EMILY</td>
+      <td>F</td>
+      <td>2017</td>
+      <td>Beagle</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>[1980, 1990, 2000, 2010]</td>
+      <td>[1990]</td>
+      <td>[2000]</td>
+      <td>1989.773643</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>dogs_with_income</code>. Showing 6 of 96,810 rows.</p></div>
+
 ```
 
 :::
@@ -153,9 +326,13 @@ dogs_with_income |>
 
 ```{python}
 #| label: py-describe-dog-geographic-coverage
+#| results: asis
 dogs_for_coverage_report = dogs_with_income.assign(geographic_coverage="Outside NYC rule")
 dogs_for_coverage_report.loc[dogs_for_coverage_report["in_nyc"].eq(True), "geographic_coverage"] = "Selected by NYC rule"
 dogs_for_coverage_report.loc[dogs_for_coverage_report["in_nyc"].isna(), "geographic_coverage"] = "ZIP absent from lookup"
+
+from translations.python.display_tables import show_table
+show_table(dogs_for_coverage_report)
 ```
 
 ###### SQL
@@ -165,7 +342,11 @@ dogs_for_coverage_report.loc[dogs_for_coverage_report["in_nyc"].isna(), "geograp
 --| connection: con
 CREATE OR REPLACE TABLE dogs_for_coverage_report AS
 SELECT *, CASE WHEN in_nyc IS NULL THEN 'ZIP absent from lookup' WHEN in_nyc THEN 'Selected by NYC rule' ELSE 'Outside NYC rule' END AS geographic_coverage FROM dogs_with_income;
+```
 
+```{sql}
+--| label: sql-preview-describe-dog-geographic-coverage
+--| connection: con
 SELECT * FROM dogs_for_coverage_report LIMIT 6;
 ```
 
@@ -204,7 +385,11 @@ dog_income_coverage
 
 ```{python}
 #| label: py-summarize-dog-income-coverage
+#| results: asis
 dog_income_coverage = dogs_for_coverage_report.groupby(["geographic_coverage", "income_status"], dropna=False, as_index=False).agg(estimated_dogs=("source_row_id", "size"))
+
+from translations.python.display_tables import show_table
+show_table(dog_income_coverage)
 ```
 
 ###### SQL
@@ -214,7 +399,11 @@ dog_income_coverage = dogs_for_coverage_report.groupby(["geographic_coverage", "
 --| connection: con
 CREATE OR REPLACE TABLE dog_income_coverage AS
 SELECT geographic_coverage, income_status, count(*) AS estimated_dogs FROM dogs_for_coverage_report GROUP BY geographic_coverage, income_status;
+```
 
+```{sql}
+--| label: sql-preview-summarize-dog-income-coverage
+--| connection: con
 SELECT * FROM dog_income_coverage LIMIT 6;
 ```
 
@@ -224,6 +413,52 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 
 ```powerquery
     Coverage = Table.Group(WithCoverage, {"geographic_coverage", "income_status"}, {{"estimated_dogs", each Table.RowCount(_), Int64.Type}}),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>geographic_coverage</th>
+      <th>income_status</th>
+      <th>estimated_dogs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Selected by NYC rule</td>
+      <td>estimate</td>
+      <td>95950</td>
+    </tr>
+    <tr>
+      <td>Outside NYC rule</td>
+      <td>estimate</td>
+      <td>399</td>
+    </tr>
+    <tr>
+      <td>Selected by NYC rule</td>
+      <td>$250,000 or more</td>
+      <td>379</td>
+    </tr>
+    <tr>
+      <td>Selected by NYC rule</td>
+      <td>no estimate</td>
+      <td>18</td>
+    </tr>
+    <tr>
+      <td>Outside NYC rule</td>
+      <td>NA</td>
+      <td>5</td>
+    </tr>
+    <tr>
+      <td>ZIP absent from lookup</td>
+      <td>NA</td>
+      <td>53</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>dog_income_coverage</code>. Showing 6 of 8 rows.</p></div>
+
 ```
 
 :::
@@ -275,12 +510,16 @@ income_comparison_selection |>
 
 ```{python}
 #| label: py-preview-income-comparison-selection
+#| results: asis
 coverage_treatments = dog_income_coverage.assign(comparison_treatment="Exclude: income unavailable")
 coverage_treatments.loc[coverage_treatments["income_status"].eq("estimate"), "comparison_treatment"] = "Retain: ordinary estimate"
 coverage_treatments.loc[coverage_treatments["income_status"].eq("$250,000 or more"), "comparison_treatment"] = "Retain: capped estimate"
 coverage_treatments.loc[coverage_treatments["geographic_coverage"].eq("Outside NYC rule"), "comparison_treatment"] = "Exclude: outside NYC rule"
 coverage_treatments.loc[coverage_treatments["geographic_coverage"].eq("ZIP absent from lookup"), "comparison_treatment"] = "Exclude: unmatched ZIP"
 income_comparison_selection = coverage_treatments.groupby("comparison_treatment", as_index=False).agg(estimated_dogs=("estimated_dogs", "sum"))
+
+from translations.python.display_tables import show_table
+show_table(income_comparison_selection)
 ```
 
 ###### SQL
@@ -297,7 +536,11 @@ FROM dog_income_coverage;
 
 CREATE OR REPLACE TABLE income_comparison_selection AS
 SELECT comparison_treatment, sum(estimated_dogs) AS estimated_dogs FROM coverage_treatments GROUP BY comparison_treatment;
+```
 
+```{sql}
+--| label: sql-preview-preview-income-comparison-selection
+--| connection: con
 SELECT * FROM income_comparison_selection LIMIT 6;
 ```
 
@@ -308,6 +551,41 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 ```powerquery
     Treatments = Table.AddColumn(Coverage, "comparison_treatment", each if [geographic_coverage] = "ZIP absent from lookup" then "Exclude: unmatched ZIP" else if [geographic_coverage] = "Outside NYC rule" then "Exclude: outside NYC rule" else if [income_status] = "estimate" then "Retain: ordinary estimate" else if [income_status] = "$250,000 or more" then "Retain: capped estimate" else "Exclude: income unavailable", type text),
     Selection = Table.Group(Treatments, {"comparison_treatment"}, {{"estimated_dogs", each List.Sum([estimated_dogs]), Int64.Type}}),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>comparison_treatment</th>
+      <th>estimated_dogs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Retain: ordinary estimate</td>
+      <td>95950</td>
+    </tr>
+    <tr>
+      <td>Exclude: outside NYC rule</td>
+      <td>410</td>
+    </tr>
+    <tr>
+      <td>Retain: capped estimate</td>
+      <td>379</td>
+    </tr>
+    <tr>
+      <td>Exclude: income unavailable</td>
+      <td>18</td>
+    </tr>
+    <tr>
+      <td>Exclude: unmatched ZIP</td>
+      <td>53</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_comparison_selection</code>. Showing 5 of 5 rows.</p></div>
+
 ```
 
 :::
@@ -335,13 +613,19 @@ dogs_with_income |>
 
 ```{python}
 #| label: py-select-nyc-dogs-for-comparison
+#| results: asis
 dogs_in_nyc = dogs_with_income.loc[dogs_with_income["in_nyc"].eq(True)]
+
+from translations.python.display_tables import show_table
+show_table(dogs_in_nyc)
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-select-nyc-dogs-for-comparison
+--| label: sql-preview-select-nyc-dogs-for-comparison
 --| connection: con
 SELECT * FROM dogs_with_income WHERE in_nyc LIMIT 6;
 ```
@@ -379,7 +663,11 @@ dogs_for_income_comparison |>
 
 ```{python}
 #| label: py-select-dogs-with-income-information
+#| results: asis
 dogs_for_income_comparison = dogs_in_nyc.loc[dogs_in_nyc["income_status"].isin(["estimate", "$250,000 or more"])]
+
+from translations.python.display_tables import show_table
+show_table(dogs_for_income_comparison)
 ```
 
 ###### SQL
@@ -389,7 +677,11 @@ dogs_for_income_comparison = dogs_in_nyc.loc[dogs_in_nyc["income_status"].isin([
 --| connection: con
 CREATE OR REPLACE TABLE dogs_for_income_comparison AS
 SELECT * FROM dogs_with_income WHERE in_nyc AND income_status IN ('estimate','$250,000 or more');
+```
 
+```{sql}
+--| label: sql-preview-select-dogs-with-income-information
+--| connection: con
 SELECT * FROM dogs_for_income_comparison LIMIT 6;
 ```
 
@@ -399,6 +691,171 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 
 ```powerquery
     Selected = Table.Buffer(Table.SelectRows(Joined, each [in_nyc] = true and List.Contains({"estimate", "$250,000 or more"}, [income_status]))),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>source_row_id</th>
+      <th>name</th>
+      <th>sex</th>
+      <th>birth_year</th>
+      <th>breed</th>
+      <th>zipcode</th>
+      <th>name_appears_in_ssa</th>
+      <th>top100_decades</th>
+      <th>peak_birth_count_decades</th>
+      <th>best_rank_decades</th>
+      <th>average_baby_birth_year</th>
+      <th>zcta</th>
+      <th>borough</th>
+      <th>in_nyc</th>
+      <th>income</th>
+      <th>income_margin_of_error</th>
+      <th>income_status</th>
+      <th>income_group</th>
+      <th>income_cv</th>
+      <th>income_reliability</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>262</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2015</td>
+      <td>American Pit Bull Terrier/Pit Bull</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>22903</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2022</td>
+      <td>Unknown</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>44513</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2022</td>
+      <td>Unknown</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>54590</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2013</td>
+      <td>Unknown</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>74978</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2018</td>
+      <td>Shih Tzu</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+    <tr>
+      <td>69499</td>
+      <td>EMILY</td>
+      <td>F</td>
+      <td>2017</td>
+      <td>Beagle</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>[1980, 1990, 2000, 2010]</td>
+      <td>[1990]</td>
+      <td>[2000]</td>
+      <td>1989.773643</td>
+      <td>11234</td>
+      <td>Brooklyn</td>
+      <td>True</td>
+      <td>97479</td>
+      <td>3460</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>0.021577</td>
+      <td>reliable</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>dogs_for_income_comparison</code>. Showing 6 of 96,329 rows.</p></div>
+
 ```
 
 :::
@@ -443,7 +900,11 @@ income_group_dog_counts
 
 ```{python}
 #| label: py-count-income-band-dogs
+#| results: asis
 income_group_dog_counts = dogs_for_income_comparison.groupby("income_group", as_index=False).agg(dogs_in_income_group=("source_row_id", "size"))
+
+from translations.python.display_tables import show_table
+show_table(income_group_dog_counts)
 ```
 
 ###### SQL
@@ -453,7 +914,11 @@ income_group_dog_counts = dogs_for_income_comparison.groupby("income_group", as_
 --| connection: con
 CREATE OR REPLACE TABLE income_group_dog_counts AS
 SELECT income_group, count(*) AS dogs_in_income_group FROM dogs_for_income_comparison GROUP BY income_group;
+```
 
+```{sql}
+--| label: sql-preview-count-income-band-dogs
+--| connection: con
 SELECT * FROM income_group_dog_counts LIMIT 6;
 ```
 
@@ -463,6 +928,37 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 
 ```powerquery
     DogCounts = Table.Group(Selected, {"income_group"}, {{"dogs_in_income_group", each Table.RowCount(_), Int64.Type}}),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>income_group</th>
+      <th>dogs_in_income_group</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>43044</td>
+    </tr>
+    <tr>
+      <td>$100,000–under $150,000</td>
+      <td>26278</td>
+    </tr>
+    <tr>
+      <td>$150,000 or more</td>
+      <td>17251</td>
+    </tr>
+    <tr>
+      <td>Under $50,000</td>
+      <td>9756</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_group_dog_counts</code>. Showing 4 of 4 rows.</p></div>
+
 ```
 
 :::
@@ -493,8 +989,12 @@ dog_decade_matches |>
 
 ```{python}
 #| label: py-expand-dog-top100-decades
+#| results: asis
 # Drop missing exploded rows: they supply no decade match but remain in the denominator.
 dog_decade_matches = dogs_for_income_comparison[["source_row_id", "income_group", "top100_decades"]].explode("top100_decades").dropna(subset=["top100_decades"]).rename(columns={"top100_decades": "decade"})
+
+from translations.python.display_tables import show_table
+show_table(dog_decade_matches)
 ```
 
 ###### SQL
@@ -504,7 +1004,11 @@ dog_decade_matches = dogs_for_income_comparison[["source_row_id", "income_group"
 --| connection: con
 CREATE OR REPLACE TABLE dog_decade_matches AS
 SELECT source_row_id, income_group, unnest(top100_decades) AS decade FROM dogs_for_income_comparison;
+```
 
+```{sql}
+--| label: sql-preview-expand-dog-top100-decades
+--| connection: con
 SELECT * FROM dog_decade_matches LIMIT 6;
 ```
 
@@ -539,7 +1043,11 @@ dog_decade_matches |>
 
 ```{python}
 #| label: py-count-dog-top100-decades
+#| results: asis
 income_group_decade_counts = dog_decade_matches.groupby(["income_group", "decade"], as_index=False).agg(dogs_with_top100_name=("source_row_id", "size"))
+
+from translations.python.display_tables import show_table
+show_table(income_group_decade_counts)
 ```
 
 ###### SQL
@@ -549,7 +1057,11 @@ income_group_decade_counts = dog_decade_matches.groupby(["income_group", "decade
 --| connection: con
 CREATE OR REPLACE TABLE income_group_decade_counts AS
 SELECT income_group, decade, count(*) AS dogs_with_top100_name FROM dog_decade_matches GROUP BY income_group, decade;
+```
 
+```{sql}
+--| label: sql-preview-count-dog-top100-decades
+--| connection: con
 SELECT * FROM income_group_decade_counts LIMIT 6;
 ```
 
@@ -588,8 +1100,12 @@ income_group_decade_shares |>
 
 ```{python}
 #| label: py-calculate-income-decade-shares
+#| results: asis
 income_group_decade_totals = income_group_decade_counts.merge(income_group_dog_counts, on="income_group", validate="many_to_one")
 income_group_decade_shares = income_group_decade_totals.assign(share_with_top100_name=income_group_decade_totals["dogs_with_top100_name"] / income_group_decade_totals["dogs_in_income_group"])
+
+from translations.python.display_tables import show_table
+show_table(income_group_decade_shares)
 ```
 
 ###### SQL
@@ -600,7 +1116,11 @@ income_group_decade_shares = income_group_decade_totals.assign(share_with_top100
 CREATE OR REPLACE TABLE income_group_decade_shares AS
 SELECT *, dogs_with_top100_name::DOUBLE / dogs_in_income_group AS share_with_top100_name
 FROM income_group_decade_counts LEFT JOIN income_group_dog_counts USING (income_group);
+```
 
+```{sql}
+--| label: sql-preview-calculate-income-decade-shares
+--| connection: con
 SELECT * FROM income_group_decade_shares LIMIT 6;
 ```
 
@@ -611,6 +1131,66 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 ```powerquery
     Top100Totals = Table.Join(Top100Counts, "income_group", DogCounts, "income_group"),
     Top100Shares = Table.AddColumn(Top100Totals, "share_with_top100_name", each [dogs_with_top100_name] / [dogs_in_income_group], type number),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>income_group</th>
+      <th>decade</th>
+      <th>dogs_with_top100_name</th>
+      <th>dogs_in_income_group</th>
+      <th>share_with_top100_name</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>1980</td>
+      <td>521</td>
+      <td>43044</td>
+      <td>0.012104</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>1990</td>
+      <td>726</td>
+      <td>43044</td>
+      <td>0.016866</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>2000</td>
+      <td>1575</td>
+      <td>43044</td>
+      <td>0.036590</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>2010</td>
+      <td>2201</td>
+      <td>43044</td>
+      <td>0.051134</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>1960</td>
+      <td>472</td>
+      <td>43044</td>
+      <td>0.010966</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>1970</td>
+      <td>480</td>
+      <td>43044</td>
+      <td>0.011151</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_group_decade_shares</code>. Showing 6 of 56 rows.</p></div>
+
 ```
 
 :::
@@ -645,6 +1225,11 @@ income_group_dog_counts |>
 
 #### Compare historical name lists across income bands
 The horizontal axis describes the history of baby names, not changes in dog naming over time. All dogs come from the single 2024 extract. Points show the share of dogs whose names belong to each decade's top-100 list; lines connect decades to make the profiles easier to compare. A higher line can reflect more SSA-recognized names overall, so read this alongside the recognition chart below.
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
 ```{r}
 #| label: plot-income-decade-shares
 #| fig-width: 11
@@ -676,6 +1261,62 @@ income_group_decade_shares |>
 income_decade_plot
 ```
 
+###### Python
+The chart uses the shares calculated in the Python steps above, with every selected dog included in its income band's denominator.
+```{python}
+#| label: py-plot-income-decade-shares
+import matplotlib.pyplot as plt
+from matplotlib.ticker import PercentFormatter
+
+chart_bands = ["Under $50,000", "$50,000–under $100,000", "$100,000–under $150,000", "$150,000 or more"]
+chart_colors = ["#0072B2", "#009E73", "#D55E00", "#8451A1"]
+python_decade_chart = income_group_decade_shares.pivot(
+    index="decade", columns="income_group", values="share_with_top100_name"
+)
+python_decade_chart = python_decade_chart[chart_bands].sort_index()
+ax = python_decade_chart.plot(figsize=(11, 6), marker="o", color=chart_colors)
+ax.set_title("Which baby-name decades appear in dog names?")
+ax.set_xlabel("Baby-name decade starting")
+ax.set_ylabel("Share of all selected dogs in the income band")
+ax.set_xticks(range(1880, 2020, 10))
+ax.set_ylim(bottom=0)
+ax.yaxis.set_major_formatter(PercentFormatter(1))
+ax.grid(axis="y", alpha=0.3)
+ax.legend(title="Area median household income", loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2)
+plt.tight_layout()
+plt.show()
+```
+
+###### SQL
+SQL calculates the shares; R draws the returned SQL result. This query reads the DuckDB table created by the SQL workflow, rather than the R summary.
+```{r}
+#| label: sql-result-plot-income-decade-shares
+#| fig-width: 11
+#| fig-height: 6
+DBI::dbGetQuery(con, "SELECT decade, income_group, share_with_top100_name FROM income_group_decade_shares ORDER BY decade, income_group") ->
+  sql_decade_chart
+
+sql_decade_chart |>
+  ggplot(aes(x = decade, y = share_with_top100_name, color = income_group)) +
+  geom_line() +
+  geom_point() +
+  scale_x_continuous(breaks = seq(1880, 2010, by = 10)) +
+  scale_y_continuous(labels = scales::label_percent(), limits = c(0, NA)) +
+  scale_color_manual(values = income_group_colors, breaks = income_group_order) +
+  labs(title = "Which baby-name decades appear in dog names?", x = "Baby-name decade starting", y = "Share of all selected dogs in the income band", color = "Area median household income") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom") +
+  guides(color = guide_legend(nrow = 2))
+```
+
+###### Excel
+The native Excel chart uses `top100_chart`, a wide view of the Power Query result: one row per decade and one column per income band. Select A1:E15, then **Insert → Scatter → Scatter with Straight Lines and Markers**. Format the vertical axis as a percentage; set the horizontal bounds to 1880 and 2010, with intervals of ten years. The workbook contains this editable chart on **Top-100 comparison**.
+
+![Native Excel chart of top-100 baby-name decades. All selected dogs in each income band supply the denominator; a dog may match several decades.](translations/excel/images/top100-native-excel.png)
+
+:::
+
+
 #### Count overall SSA name recognition separately
 Count TRUE recognition answers with `sum()`, then divide by all dogs in the band. Recognition means a name appears anywhere in the selected published SSA records, not necessarily in a top-100 list. Absence from those records does not establish that nobody has received the name.
 <!-- framework-tabs:start -->
@@ -706,8 +1347,12 @@ income_group_recognition_shares
 
 ```{python}
 #| label: py-summarize-income-name-recognition
+#| results: asis
 income_group_recognition_counts = dogs_for_income_comparison.groupby("income_group", as_index=False).agg(dogs_in_income_group=("source_row_id", "size"), dogs_with_ssa_name=("name_appears_in_ssa", "sum"))
 income_group_recognition_shares = income_group_recognition_counts.assign(recognized_name_share=income_group_recognition_counts["dogs_with_ssa_name"] / income_group_recognition_counts["dogs_in_income_group"])
+
+from translations.python.display_tables import show_table
+show_table(income_group_recognition_shares)
 ```
 
 ###### SQL
@@ -721,7 +1366,11 @@ FROM dogs_for_income_comparison GROUP BY income_group;
 
 CREATE OR REPLACE TABLE income_group_recognition_shares AS
 SELECT *, dogs_with_ssa_name::DOUBLE / dogs_in_income_group AS recognized_name_share FROM income_group_recognition_counts;
+```
 
+```{sql}
+--| label: sql-preview-summarize-income-name-recognition
+--| connection: con
 SELECT * FROM income_group_recognition_shares LIMIT 6;
 ```
 
@@ -732,6 +1381,47 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 ```powerquery
     RecognitionCounts = Table.Group(Selected, {"income_group"}, {{"dogs_in_income_group", each Table.RowCount(_), Int64.Type}, {"dogs_with_ssa_name", each List.Count(List.Select([name_appears_in_ssa], each _ = true)), Int64.Type}}),
     RecognitionShares = Table.AddColumn(RecognitionCounts, "recognized_name_share", each [dogs_with_ssa_name] / [dogs_in_income_group], type number),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>income_group</th>
+      <th>dogs_in_income_group</th>
+      <th>dogs_with_ssa_name</th>
+      <th>recognized_name_share</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>43044</td>
+      <td>34382</td>
+      <td>0.798764</td>
+    </tr>
+    <tr>
+      <td>$100,000–under $150,000</td>
+      <td>26278</td>
+      <td>21176</td>
+      <td>0.805845</td>
+    </tr>
+    <tr>
+      <td>$150,000 or more</td>
+      <td>17251</td>
+      <td>14192</td>
+      <td>0.822677</td>
+    </tr>
+    <tr>
+      <td>Under $50,000</td>
+      <td>9756</td>
+      <td>7610</td>
+      <td>0.780033</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_group_recognition_shares</code>. Showing 4 of 4 rows.</p></div>
+
 ```
 
 :::
@@ -795,7 +1485,11 @@ dogs_with_average_name_year |>
 
 ```{python}
 #| label: py-select-dogs-with-average-name-year
+#| results: asis
 dogs_with_average_name_year = dogs_for_income_comparison[["source_row_id", "name", "income_group", "average_baby_birth_year"]].dropna(subset=["average_baby_birth_year"])
+
+from translations.python.display_tables import show_table
+show_table(dogs_with_average_name_year)
 ```
 
 ###### SQL
@@ -805,7 +1499,11 @@ dogs_with_average_name_year = dogs_for_income_comparison[["source_row_id", "name
 --| connection: con
 CREATE OR REPLACE TABLE dogs_with_average_name_year AS
 SELECT source_row_id, name, income_group, average_baby_birth_year FROM dogs_for_income_comparison WHERE average_baby_birth_year IS NOT NULL;
+```
 
+```{sql}
+--| label: sql-preview-select-dogs-with-average-name-year
+--| connection: con
 SELECT * FROM dogs_with_average_name_year LIMIT 6;
 ```
 
@@ -849,10 +1547,14 @@ income_group_average_years
 
 ```{python}
 #| label: py-summarize-average-name-year-by-income
+#| results: asis
 income_average_year_counts = dogs_with_average_name_year.groupby("income_group", as_index=False).agg(dogs_with_average_year=("source_row_id", "size"), mean_baby_birth_year=("average_baby_birth_year", "mean"))
 # pandas' linear quantile interpolation corresponds to R's default type 7.
 income_quartiles = dogs_with_average_name_year.groupby("income_group")["average_baby_birth_year"].quantile([0.25, 0.75]).unstack().reset_index().rename(columns={0.25: "lower_quartile_year", 0.75: "upper_quartile_year"})
 income_group_average_years = income_average_year_counts.merge(income_quartiles, on="income_group", validate="one_to_one")
+
+from translations.python.display_tables import show_table
+show_table(income_group_average_years)
 ```
 
 ###### SQL
@@ -864,7 +1566,11 @@ CREATE OR REPLACE TABLE income_group_average_years AS
 SELECT income_group, count(*) AS dogs_with_average_year, avg(average_baby_birth_year) AS mean_baby_birth_year,
  quantile_cont(average_baby_birth_year,0.25) AS lower_quartile_year, quantile_cont(average_baby_birth_year,0.75) AS upper_quartile_year
 FROM dogs_with_average_name_year GROUP BY income_group;
+```
 
+```{sql}
+--| label: sql-preview-summarize-average-name-year-by-income
+--| connection: con
 SELECT * FROM income_group_average_years LIMIT 6;
 ```
 
@@ -875,6 +1581,52 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 ```powerquery
     // ExcelInc uses the same interpolation as R's default type-7 quartiles.
     AverageYears = Table.Group(WithAverage, {"income_group"}, {{"dogs_with_average_year", each Table.RowCount(_), Int64.Type}, {"mean_baby_birth_year", each List.Average([average_baby_birth_year]), type number}, {"lower_quartile_year", each List.Percentile([average_baby_birth_year], 0.25, [PercentileMode=PercentileMode.ExcelInc]), type number}, {"upper_quartile_year", each List.Percentile([average_baby_birth_year], 0.75, [PercentileMode=PercentileMode.ExcelInc]), type number}}),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>income_group</th>
+      <th>dogs_with_average_year</th>
+      <th>mean_baby_birth_year</th>
+      <th>lower_quartile_year</th>
+      <th>upper_quartile_year</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1982.960740</td>
+      <td>1962.192523</td>
+      <td>2005.938012</td>
+    </tr>
+    <tr>
+      <td>$100,000–under $150,000</td>
+      <td>21176</td>
+      <td>1980.121494</td>
+      <td>1956.163673</td>
+      <td>2005.081153</td>
+    </tr>
+    <tr>
+      <td>$150,000 or more</td>
+      <td>14192</td>
+      <td>1978.331220</td>
+      <td>1955.245588</td>
+      <td>2004.494112</td>
+    </tr>
+    <tr>
+      <td>Under $50,000</td>
+      <td>7610</td>
+      <td>1985.395678</td>
+      <td>1967.039258</td>
+      <td>2007.106250</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_group_average_years</code>. Showing 4 of 4 rows.</p></div>
+
 ```
 
 :::
@@ -966,10 +1718,14 @@ recognized_dogs_for_decades |>
 
 ```{python}
 #| label: py-select-recognized-dogs-for-peak-comparisons
+#| results: asis
 recognized_dogs_for_decades = dogs_for_income_comparison.loc[dogs_for_income_comparison["name_appears_in_ssa"], ["source_row_id", "income_group", "peak_birth_count_decades", "best_rank_decades"]]
 recognized_dog_counts = recognized_dogs_for_decades.groupby("income_group", as_index=False).agg(recognized_dogs=("source_row_id", "size"))
 decade_reference = pd.DataFrame({"decade": range(1880, 2020, 10)})
 income_decade_grid = recognized_dog_counts.merge(decade_reference, how="cross")
+
+from translations.python.display_tables import show_table
+show_table(income_decade_grid)
 ```
 
 ###### SQL
@@ -982,7 +1738,11 @@ SELECT income_group, count(*) AS recognized_dogs FROM dogs_for_income_comparison
 
 CREATE OR REPLACE TABLE income_decade_grid AS
 SELECT * FROM recognized_dog_counts CROSS JOIN range(1880,2020,10) AS decades(decade);
+```
 
+```{sql}
+--| label: sql-preview-select-recognized-dogs-for-peak-comparisons
+--| connection: con
 SELECT * FROM income_decade_grid LIMIT 6;
 ```
 
@@ -1033,10 +1793,14 @@ income_peak_decade_shares |>
 
 ```{python}
 #| label: py-count-peak-birth-count-decades-by-income
+#| results: asis
 dog_peak_decade_matches = recognized_dogs_for_decades[["source_row_id", "income_group", "peak_birth_count_decades"]].explode("peak_birth_count_decades").dropna(subset=["peak_birth_count_decades"]).rename(columns={"peak_birth_count_decades": "decade"})
 peak_counts = dog_peak_decade_matches.groupby(["income_group", "decade"], as_index=False).agg(matching_dogs=("source_row_id", "size"))
 peak_grid = income_decade_grid.merge(peak_counts, on=["income_group", "decade"], how="left", validate="one_to_one").fillna({"matching_dogs": 0})
 income_peak_decade_shares = peak_grid.assign(share_of_recognized_dogs=peak_grid["matching_dogs"] / peak_grid["recognized_dogs"])
+
+from translations.python.display_tables import show_table
+show_table(income_peak_decade_shares)
 ```
 
 ###### SQL
@@ -1053,7 +1817,11 @@ SELECT income_group, decade, count(*) AS matching_dogs FROM dog_peak_decade_matc
 CREATE OR REPLACE TABLE income_peak_decade_shares AS
 SELECT grid.*, coalesce(matching_dogs,0) AS matching_dogs, coalesce(matching_dogs,0)::DOUBLE / recognized_dogs AS share_of_recognized_dogs
 FROM income_decade_grid grid LEFT JOIN peak_counts USING (income_group, decade);
+```
 
+```{sql}
+--| label: sql-preview-count-peak-birth-count-decades-by-income
+--| connection: con
 SELECT * FROM income_peak_decade_shares LIMIT 6;
 ```
 
@@ -1068,6 +1836,66 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
     PeakGrid = Table.NestedJoin(DecadeGrid, {"income_group", "decade"}, PeakCounts, {"income_group", "decade"}, "Counts", JoinKind.LeftOuter),
     PeakFilled = Table.ReplaceValue(Table.ExpandTableColumn(PeakGrid, "Counts", {"matching_dogs"}), null, 0, Replacer.ReplaceValue, {"matching_dogs"}),
     PeakShares = Table.AddColumn(PeakFilled, "share_of_recognized_dogs", each [matching_dogs] / [recognized_dogs], type number),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>income_group</th>
+      <th>recognized_dogs</th>
+      <th>decade</th>
+      <th>matching_dogs</th>
+      <th>share_of_recognized_dogs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1880</td>
+      <td>124</td>
+      <td>0.003607</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>2010</td>
+      <td>16886</td>
+      <td>0.491129</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1890</td>
+      <td>9</td>
+      <td>0.000262</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1990</td>
+      <td>1801</td>
+      <td>0.052382</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1900</td>
+      <td>1</td>
+      <td>0.000029</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>2000</td>
+      <td>3941</td>
+      <td>0.114624</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_peak_decade_shares</code>. Showing 6 of 56 rows.</p></div>
+
 ```
 
 :::
@@ -1106,10 +1934,14 @@ income_highest_rank_decade_shares |>
 
 ```{python}
 #| label: py-count-highest-ranked-decades-by-income
+#| results: asis
 dog_highest_rank_decade_matches = recognized_dogs_for_decades[["source_row_id", "income_group", "best_rank_decades"]].explode("best_rank_decades").dropna(subset=["best_rank_decades"]).rename(columns={"best_rank_decades": "decade"})
 rank_counts = dog_highest_rank_decade_matches.groupby(["income_group", "decade"], as_index=False).agg(matching_dogs=("source_row_id", "size"))
 rank_grid = income_decade_grid.merge(rank_counts, on=["income_group", "decade"], how="left", validate="one_to_one").fillna({"matching_dogs": 0})
 income_highest_rank_decade_shares = rank_grid.assign(share_of_recognized_dogs=rank_grid["matching_dogs"] / rank_grid["recognized_dogs"])
+
+from translations.python.display_tables import show_table
+show_table(income_highest_rank_decade_shares)
 ```
 
 ###### SQL
@@ -1126,7 +1958,11 @@ SELECT income_group, decade, count(*) AS matching_dogs FROM dog_highest_rank_dec
 CREATE OR REPLACE TABLE income_highest_rank_decade_shares AS
 SELECT grid.*, coalesce(matching_dogs,0) AS matching_dogs, coalesce(matching_dogs,0)::DOUBLE / recognized_dogs AS share_of_recognized_dogs
 FROM income_decade_grid grid LEFT JOIN rank_counts USING (income_group, decade);
+```
 
+```{sql}
+--| label: sql-preview-count-highest-ranked-decades-by-income
+--| connection: con
 SELECT * FROM income_highest_rank_decade_shares LIMIT 6;
 ```
 
@@ -1141,6 +1977,66 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
     RankGrid = Table.NestedJoin(DecadeGrid, {"income_group", "decade"}, RankCounts, {"income_group", "decade"}, "Counts", JoinKind.LeftOuter),
     RankFilled = Table.ReplaceValue(Table.ExpandTableColumn(RankGrid, "Counts", {"matching_dogs"}), null, 0, Replacer.ReplaceValue, {"matching_dogs"}),
     RankShares = Table.AddColumn(RankFilled, "share_of_recognized_dogs", each [matching_dogs] / [recognized_dogs], type number),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>income_group</th>
+      <th>recognized_dogs</th>
+      <th>decade</th>
+      <th>matching_dogs</th>
+      <th>share_of_recognized_dogs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1880</td>
+      <td>3668</td>
+      <td>0.106684</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1910</td>
+      <td>1500</td>
+      <td>0.043627</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1890</td>
+      <td>1093</td>
+      <td>0.031790</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>2000</td>
+      <td>2140</td>
+      <td>0.062242</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1900</td>
+      <td>1437</td>
+      <td>0.041795</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>1990</td>
+      <td>1694</td>
+      <td>0.049270</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_highest_rank_decade_shares</code>. Showing 6 of 56 rows.</p></div>
+
 ```
 
 :::
@@ -1185,6 +2081,7 @@ income_decade_tie_summary
 
 ```{python}
 #| label: py-summarize-tied-peak-decades
+#| results: asis
 peak_matches_per_dog = dog_peak_decade_matches.groupby(["income_group", "source_row_id"], as_index=False).agg(matching_decades=("decade", "size"))
 peak_matches_per_dog = peak_matches_per_dog.assign(has_ties=peak_matches_per_dog["matching_decades"] > 1)
 peak_decade_ties = peak_matches_per_dog.groupby("income_group", as_index=False).agg(recognized_dogs=("source_row_id", "size"), dogs_with_ties=("has_ties", "sum")).assign(measure="Peak birth-count decade")
@@ -1193,6 +2090,9 @@ rank_matches_per_dog = rank_matches_per_dog.assign(has_ties=rank_matches_per_dog
 highest_rank_decade_ties = rank_matches_per_dog.groupby("income_group", as_index=False).agg(recognized_dogs=("source_row_id", "size"), dogs_with_ties=("has_ties", "sum")).assign(measure="Highest-ranked decade")
 income_decade_tie_counts = pd.concat([peak_decade_ties, highest_rank_decade_ties], ignore_index=True)
 income_decade_tie_summary = income_decade_tie_counts.assign(share_with_ties=income_decade_tie_counts["dogs_with_ties"] / income_decade_tie_counts["recognized_dogs"])
+
+from translations.python.display_tables import show_table
+show_table(income_decade_tie_summary)
 ```
 
 ###### SQL
@@ -1213,7 +2113,11 @@ FROM matches_per_dog GROUP BY measure, income_group;
 
 CREATE OR REPLACE TABLE income_decade_tie_summary AS
 SELECT *, dogs_with_ties::DOUBLE / recognized_dogs AS share_with_ties FROM income_decade_tie_counts;
+```
 
+```{sql}
+--| label: sql-preview-summarize-tied-peak-decades
+--| connection: con
 SELECT * FROM income_decade_tie_summary LIMIT 6;
 ```
 
@@ -1228,6 +2132,66 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
     RankTieCounts = Table.AddColumn(Table.Group(RankTies, {"income_group"}, {{"recognized_dogs", each Table.RowCount(_), Int64.Type}, {"dogs_with_ties", each List.Count(List.Select([has_rank_ties], each _ = true)), Int64.Type}}), "measure", each "Highest-ranked decade", type text),
     TieCounts = Table.Combine({PeakTieCounts, RankTieCounts}),
     TieSummary = Table.AddColumn(TieCounts, "share_with_ties", each [dogs_with_ties] / [recognized_dogs], type number),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>income_group</th>
+      <th>recognized_dogs</th>
+      <th>dogs_with_ties</th>
+      <th>measure</th>
+      <th>share_with_ties</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>127</td>
+      <td>Peak birth-count decade</td>
+      <td>0.003694</td>
+    </tr>
+    <tr>
+      <td>$100,000–under $150,000</td>
+      <td>21176</td>
+      <td>80</td>
+      <td>Peak birth-count decade</td>
+      <td>0.003778</td>
+    </tr>
+    <tr>
+      <td>$150,000 or more</td>
+      <td>14192</td>
+      <td>48</td>
+      <td>Peak birth-count decade</td>
+      <td>0.003382</td>
+    </tr>
+    <tr>
+      <td>Under $50,000</td>
+      <td>7610</td>
+      <td>26</td>
+      <td>Peak birth-count decade</td>
+      <td>0.003417</td>
+    </tr>
+    <tr>
+      <td>$50,000–under $100,000</td>
+      <td>34382</td>
+      <td>222</td>
+      <td>Highest-ranked decade</td>
+      <td>0.006457</td>
+    </tr>
+    <tr>
+      <td>$100,000–under $150,000</td>
+      <td>21176</td>
+      <td>163</td>
+      <td>Highest-ranked decade</td>
+      <td>0.007697</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_decade_tie_summary</code>. Showing 6 of 8 rows.</p></div>
+
 ```
 
 :::
@@ -1316,8 +2280,12 @@ names_behind_1920s_peak |>
 
 ```{python}
 #| label: py-count-names-behind-1920s-peak
+#| results: asis
 peak_example_dogs = dog_peak_decade_matches.query("decade == 1920").merge(dogs_for_income_comparison[["source_row_id", "name"]], on="source_row_id", validate="many_to_one")
 names_behind_1920s_peak = peak_example_dogs.groupby("name", as_index=False).agg(dogs=("source_row_id", "size")).sort_values("dogs", ascending=False)
+
+from translations.python.display_tables import show_table
+show_table(names_behind_1920s_peak)
 ```
 
 ###### SQL
@@ -1328,7 +2296,11 @@ names_behind_1920s_peak = peak_example_dogs.groupby("name", as_index=False).agg(
 CREATE OR REPLACE TABLE names_behind_1920s_peak AS
 SELECT name, count(*) AS dogs FROM dog_peak_decade_matches JOIN dogs_for_income_comparison USING (source_row_id)
 WHERE decade=1920 GROUP BY name;
+```
 
+```{sql}
+--| label: sql-preview-count-names-behind-1920s-peak
+--| connection: con
 SELECT * FROM names_behind_1920s_peak LIMIT 6;
 ```
 
@@ -1339,6 +2311,45 @@ The `final_analysis` query uses these applied steps. Counts are calculated befor
 ```powerquery
     Peak1920s = Table.SelectRows(PeakMatches, each [decade] = 1920),
     PeakNames = Table.Group(Peak1920s, {"name"}, {{"dogs", each Table.RowCount(_), Int64.Type}}),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>dogs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>RUBY</td>
+      <td>301</td>
+    </tr>
+    <tr>
+      <td>ROSE</td>
+      <td>52</td>
+    </tr>
+    <tr>
+      <td>CLARA</td>
+      <td>14</td>
+    </tr>
+    <tr>
+      <td>JESSIE</td>
+      <td>42</td>
+    </tr>
+    <tr>
+      <td>LILLIE</td>
+      <td>9</td>
+    </tr>
+    <tr>
+      <td>HAZEL</td>
+      <td>182</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>names_behind_1920s_peak</code>. Showing 6 of 760 rows.</p></div>
+
 ```
 
 :::
@@ -1384,8 +2395,12 @@ area_name_years |>
 
 ```{python}
 #| label: py-summarize-name-year-by-zcta
+#| results: asis
 recognized_dogs = dogs_for_income_comparison.loc[dogs_for_income_comparison["name_appears_in_ssa"]]
 area_name_years = recognized_dogs.groupby(["zcta", "income", "income_status", "income_group"], dropna=False, as_index=False).agg(recognized_dogs=("source_row_id", "size"), mean_baby_birth_year=("average_baby_birth_year", "mean"))
+
+from translations.python.display_tables import show_table
+show_table(area_name_years)
 ```
 
 ###### SQL
@@ -1396,7 +2411,11 @@ area_name_years = recognized_dogs.groupby(["zcta", "income", "income_status", "i
 CREATE OR REPLACE TABLE area_name_years AS
 SELECT zcta, income, income_status, income_group, count(*) AS recognized_dogs, avg(average_baby_birth_year) AS mean_baby_birth_year
 FROM dogs_for_income_comparison WHERE name_appears_in_ssa GROUP BY zcta, income, income_status, income_group;
+```
 
+```{sql}
+--| label: sql-preview-summarize-name-year-by-zcta
+--| connection: con
 SELECT * FROM area_name_years LIMIT 6;
 ```
 
@@ -1406,6 +2425,73 @@ These applied steps summarize areas and fit the equal-dog-weighted line. Capped-
 
 ```powerquery
     AreaYears = Table.Group(Recognized, {"zcta", "income", "income_status", "income_group"}, {{"recognized_dogs", each Table.RowCount(_), Int64.Type}, {"mean_baby_birth_year", each List.Average([average_baby_birth_year]), type number}}),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>zcta</th>
+      <th>income</th>
+      <th>income_status</th>
+      <th>income_group</th>
+      <th>recognized_dogs</th>
+      <th>mean_baby_birth_year</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>11234</td>
+      <td>97479</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>733</td>
+      <td>1984.160262</td>
+    </tr>
+    <tr>
+      <td>11360</td>
+      <td>98875</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>200</td>
+      <td>1981.735100</td>
+    </tr>
+    <tr>
+      <td>11218</td>
+      <td>97366</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>711</td>
+      <td>1978.007002</td>
+    </tr>
+    <tr>
+      <td>11428</td>
+      <td>91296</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>99</td>
+      <td>1980.846314</td>
+    </tr>
+    <tr>
+      <td>11373</td>
+      <td>71480</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>412</td>
+      <td>1984.506588</td>
+    </tr>
+    <tr>
+      <td>11694</td>
+      <td>111011</td>
+      <td>estimate</td>
+      <td>$100,000–under $150,000</td>
+      <td>180</td>
+      <td>1983.926331</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>area_name_years</code>. Showing 6 of 180 rows.</p></div>
+
 ```
 
 :::
@@ -1442,8 +2528,12 @@ areas_with_capped_income |>
 
 ```{python}
 #| label: py-separate-numeric-and-capped-area-incomes
+#| results: asis
 areas_with_numeric_income = area_name_years.query("income_status == 'estimate'")
 areas_with_capped_income = area_name_years.query("income_status == '$250,000 or more'")
+
+from translations.python.display_tables import show_table
+show_table(areas_with_capped_income)
 ```
 
 ###### SQL
@@ -1456,7 +2546,11 @@ SELECT * FROM area_name_years WHERE income_status='estimate';
 
 CREATE OR REPLACE TABLE areas_with_capped_income AS
 SELECT * FROM area_name_years WHERE income_status='$250,000 or more';
+```
 
+```{sql}
+--| label: sql-preview-separate-numeric-and-capped-area-incomes
+--| connection: con
 SELECT * FROM areas_with_capped_income LIMIT 6;
 ```
 
@@ -1467,6 +2561,49 @@ These applied steps summarize areas and fit the equal-dog-weighted line. Capped-
 ```powerquery
     CappedAreas = Table.SelectRows(AreaYears, each [income_status] = "$250,000 or more"),
     NumericAreas = Table.SelectRows(AreaYears, each [income_status] = "estimate"),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>zcta</th>
+      <th>income</th>
+      <th>income_status</th>
+      <th>income_group</th>
+      <th>recognized_dogs</th>
+      <th>mean_baby_birth_year</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>10007</td>
+      <td>None</td>
+      <td>$250,000 or more</td>
+      <td>$150,000 or more</td>
+      <td>162</td>
+      <td>1979.528404</td>
+    </tr>
+    <tr>
+      <td>10282</td>
+      <td>None</td>
+      <td>$250,000 or more</td>
+      <td>$150,000 or more</td>
+      <td>77</td>
+      <td>1979.734007</td>
+    </tr>
+    <tr>
+      <td>10004</td>
+      <td>None</td>
+      <td>$250,000 or more</td>
+      <td>$150,000 or more</td>
+      <td>72</td>
+      <td>1981.293779</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>areas_with_capped_income</code>. Showing 3 of 3 rows.</p></div>
+
 ```
 
 :::
@@ -1507,6 +2644,7 @@ income_year_change_per_50000
 
 ```{python}
 #| label: py-fit-equal-dog-income-line
+#| results: asis
 areas_for_regression = areas_with_numeric_income.assign(income_in_50000s=areas_with_numeric_income["income"] / 50000)
 # The formula names the outcome and predictor, as R's lm does.
 # Area dog counts are weights: two dogs contribute twice, regardless of area size.
@@ -1516,6 +2654,9 @@ income_name_year_model = smf.wls(
 ).fit()
 income_line_coefficients = income_name_year_model.params
 income_year_change_per_50000 = income_line_coefficients["income_in_50000s"]
+
+from translations.python.display_tables import show_table
+show_table(income_year_change_per_50000)
 ```
 
 ###### SQL
@@ -1531,7 +2672,11 @@ CREATE OR REPLACE TABLE income_line_coefficients AS
 SELECT regr_intercept(average_baby_birth_year,income/50000) AS intercept,
        regr_slope(average_baby_birth_year,income/50000) AS income_year_change_per_50000
 FROM dogs_for_income_comparison WHERE name_appears_in_ssa AND income_status='estimate';
+```
 
+```{sql}
+--| label: sql-preview-fit-equal-dog-income-line
+--| connection: con
 SELECT * FROM income_line_coefficients LIMIT 6;
 ```
 
@@ -1579,8 +2724,12 @@ areas_for_regression |>
 
 ```{python}
 #| label: py-calculate-fitted-area-name-years
+#| results: asis
 fitted_area_name_years = income_name_year_model.predict(areas_for_regression)
 income_line_values = areas_for_regression.assign(fitted_name_year=fitted_area_name_years).sort_values("income")
+
+from translations.python.display_tables import show_table
+show_table(income_line_values)
 ```
 
 ###### SQL
@@ -1591,7 +2740,11 @@ income_line_values = areas_for_regression.assign(fitted_name_year=fitted_area_na
 CREATE OR REPLACE TABLE income_line_values AS
 SELECT areas.*, intercept + income_year_change_per_50000 * income_in_50000s AS fitted_name_year
 FROM areas_for_regression areas CROSS JOIN income_line_coefficients ORDER BY income;
+```
 
+```{sql}
+--| label: sql-preview-calculate-fitted-area-name-years
+--| connection: con
 SELECT * FROM income_line_values LIMIT 6;
 ```
 
@@ -1601,6 +2754,87 @@ These applied steps summarize areas and fit the equal-dog-weighted line. Capped-
 
 ```powerquery
     LineValues = Table.AddColumn(RegressionAreas, "fitted_name_year", each Intercept + Slope * [income_in_50000s], type number)
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>zcta</th>
+      <th>income</th>
+      <th>income_status</th>
+      <th>income_group</th>
+      <th>recognized_dogs</th>
+      <th>mean_baby_birth_year</th>
+      <th>income_in_50000s</th>
+      <th>fitted_name_year</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>11234</td>
+      <td>97479</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>733</td>
+      <td>1984.160262</td>
+      <td>1.94958</td>
+      <td>1981.957995</td>
+    </tr>
+    <tr>
+      <td>11360</td>
+      <td>98875</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>200</td>
+      <td>1981.735100</td>
+      <td>1.97750</td>
+      <td>1981.880991</td>
+    </tr>
+    <tr>
+      <td>11218</td>
+      <td>97366</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>711</td>
+      <td>1978.007002</td>
+      <td>1.94732</td>
+      <td>1981.964228</td>
+    </tr>
+    <tr>
+      <td>11428</td>
+      <td>91296</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>99</td>
+      <td>1980.846314</td>
+      <td>1.82592</td>
+      <td>1982.299053</td>
+    </tr>
+    <tr>
+      <td>11373</td>
+      <td>71480</td>
+      <td>estimate</td>
+      <td>$50,000–under $100,000</td>
+      <td>412</td>
+      <td>1984.506588</td>
+      <td>1.42960</td>
+      <td>1983.392115</td>
+    </tr>
+    <tr>
+      <td>11694</td>
+      <td>111011</td>
+      <td>estimate</td>
+      <td>$100,000–under $150,000</td>
+      <td>180</td>
+      <td>1983.926331</td>
+      <td>2.22022</td>
+      <td>1981.211562</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>income_line_values</code>. Showing 6 of 177 rows.</p></div>
+
 ```
 
 :::
@@ -1707,3 +2941,7 @@ Some of the code became too complicated for me to comfortably explain. I used th
 
 If I pursued this as a research project, I would want to investigate the data-gathering practices at the issuing locations. Better information about how renewals and corrections are recorded could improve the consolidation decisions beyond what an agent or the available fields alone can establish.
 <!-- Shweta's own learning account is pending; tracked in the shared-analysis spike. -->
+
+
+# AI assistance disclosure
+Aslan used OpenAI Codex to assist with code development, debugging, translations between R, Python, SQL and Power Query, documentation and explanatory visualizations. He directed the research choices and reviewed the consolidation rules through intermediate tables, actual-record examples and sensitivity comparisons. Automated checks compare the independently executed implementations against the R outputs; those checks establish computational agreement, not certainty about inferred dog identities or the underlying data. The learning reflection above describes how agent assistance was used to make complex steps understandable.

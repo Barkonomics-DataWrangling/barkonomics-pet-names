@@ -3,3 +3,4 @@ openpyxl>=3.1,<4
 statsmodels>=0.15,<0.16
 duckdb>=1.5,<3
 pyjanitor>=0.32,<0.33
+matplotlib>=3.9,<4

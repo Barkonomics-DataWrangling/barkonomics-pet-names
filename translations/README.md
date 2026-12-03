@@ -97,3 +97,14 @@ python translations/validation/check_excel_analysis_export.py translations/excel
 All 17 tables pass: 96,810 matched dogs and income-joined dogs; 41,061 ZIP lookup rows; 96,329 selected dogs; coverage and exclusion totals; recognition, decade and tie summaries; weighted name-year means and quartiles; 760 peak contributors; 180 area summaries, including three capped areas; and 177 fitted values. Keys, categories, counts and ordered decade lists match exactly. Calculated floating-point values and the slope allow 1e-8 absolute error. An absent M list and R's empty list both represent no decade matches. The slope is −2.758029243904 years per $50,000, matching the R fit.
 
 The checker reads all exported pages, rejects missing/duplicate pages and mismatched schemas, and compares full rows rather than samples. The workbook preserves all 1,344 analysis export pages alongside the 2,726 baby-reference pages. To display an analysis output directly in Excel, use `python translations/excel/build_query.py OUTPUT.txt --scope all --result OUTPUT_NAME` and load that named result; the compressed sheets are verification artifacts.
+
+
+## Read the saved Excel summary
+The `income_year_summary` worksheet displays the four income bands with recognized-dog counts, mean baby birth years and quartiles. Its `review_average_years.pq` query decodes the saved native analysis result; it does not recalculate the analysis or import R results. Refresh `analysis_verification_export` first, then this view when inputs change. All four rows and five fields were checked against the R reference. The other compressed exports remain verification storage, not walkthrough tables.
+
+## Reading the Excel results
+The workbook's **Read me** sheet directs readers to **Top-100 comparison**, the editable native Excel chart; **top100_chart**, its decade-by-income-band data; and **income_year_summary**, the four income-band means, quartiles and counts. The preparation sheets retain the dog records, source memberships, income lookup and baby-name averages. The two compressed verification sheets preserve complete results for automated checks; they are not the reading interface.
+
+The chart uses the native Power Query result, reshaped by `queries/review_top100_chart.pq`. In Excel, select `top100_chart!A1:E15`, insert a scatter chart with straight lines and markers, format the vertical axis as percentages, and set decade bounds to 1880–2010 with a ten-year interval. Its denominator includes all selected dogs in each band, and one dog can match several decades.
+
+`python translations/excel/export_previews.py` reads the saved workbook without modifying it and exports small HTML previews. Run it after native refresh, then run `python translations/report_tabs.py` before rendering the report. The previews explicitly identify themselves as saved native Excel results. They are not fresh Power Query evaluations during Quarto rendering.

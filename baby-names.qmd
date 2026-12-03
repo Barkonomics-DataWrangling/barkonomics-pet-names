@@ -38,19 +38,23 @@ tribble(
 
 ```{python}
 #| label: py-list-baby-name-files
+#| results: asis
 import pandas as pd
 
 ssa_years = range(1880, 2020)
 
 ssa_file_paths = [f"data/raw/ssa/yob{year}.txt" for year in ssa_years]
 
-pd.DataFrame({"year": ssa_years, "source_file": ssa_file_paths}).head(6)
+from translations.python.display_tables import show_table
+show_table(pd.DataFrame({"year": ssa_years, "source_file": ssa_file_paths}).head(6))
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-list-baby-name-files
+--| label: sql-preview-list-baby-name-files
 --| connection: con
 SELECT file FROM glob('data/raw/ssa/yob*.txt') ORDER BY file LIMIT 6;
 ```
@@ -88,6 +92,7 @@ ssa_raw |>
 
 ```{python}
 #| label: py-read-baby-names
+#| results: asis
 ssa_annual_files = []
 
 for source_file in ssa_file_paths:
@@ -101,7 +106,8 @@ for source_file in ssa_file_paths:
 
 ssa_raw = pd.concat(ssa_annual_files, ignore_index=True)
 
-ssa_raw.head(6)
+from translations.python.display_tables import show_table
+show_table(ssa_raw.head(6))
 ```
 
 ###### SQL
@@ -116,7 +122,11 @@ FROM read_csv('data/raw/ssa/yob*.txt', header = false,
               columns = {'name': 'VARCHAR', 'sex': 'VARCHAR', 'births': 'BIGINT'},
               filename = true)
 WHERE regexp_extract(filename, 'yob([0-9]{4})', 1) BETWEEN '1880' AND '2019';
+```
 
+```{sql}
+--| label: sql-preview-read-baby-names
+--| connection: con
 SELECT * FROM ssa_raw ORDER BY source_file, births DESC LIMIT 6;
 ```
 
@@ -173,13 +183,15 @@ ssa_with_years |>
 
 ```{python}
 #| label: py-prepare-baby-name-years
+#| results: asis
 ssa_with_year_text = ssa_raw.assign(
     year=ssa_raw["source_file"].str.extract(r"yob([0-9]{4})", expand=False)
 )
 
 ssa_with_years = ssa_with_year_text.assign(year=ssa_with_year_text["year"].astype("int64"))
 
-ssa_with_years[["source_file", "year"]].drop_duplicates().head(6)
+from translations.python.display_tables import show_table
+show_table(ssa_with_years[["source_file", "year"]].drop_duplicates().head(6))
 ```
 
 ###### SQL
@@ -192,7 +204,11 @@ SELECT *, regexp_extract(source_file, 'yob([0-9]{4})', 1) AS year_text FROM ssa_
 
 CREATE OR REPLACE TABLE ssa_with_years AS
 SELECT name, sex, births, CAST(year_text AS INTEGER) AS year FROM ssa_with_year_text;
+```
 
+```{sql}
+--| label: sql-preview-prepare-baby-name-years
+--| connection: con
 SELECT DISTINCT year FROM ssa_with_years ORDER BY year LIMIT 6;
 ```
 
@@ -234,12 +250,14 @@ ssa_with_decades |>
 
 ```{python}
 #| label: py-prepare-baby-name-decades
+#| results: asis
 ssa_with_decades = (
     ssa_with_years.assign(decade=(ssa_with_years["year"] // 10) * 10)
     .filter(items=["name", "sex", "year", "decade", "births"])
 )
 
-ssa_with_decades[["year", "decade"]].drop_duplicates().query("year in [1880, 1889, 1890, 2019]")
+from translations.python.display_tables import show_table
+show_table(ssa_with_decades[["year", "decade"]].drop_duplicates().query("year in [1880, 1889, 1890, 2019]"))
 ```
 
 ###### SQL
@@ -249,7 +267,11 @@ ssa_with_decades[["year", "decade"]].drop_duplicates().query("year in [1880, 188
 --| connection: con
 CREATE OR REPLACE TABLE ssa_with_decades AS
 SELECT name, sex, year, (year // 10) * 10 AS decade, births FROM ssa_with_years;
+```
 
+```{sql}
+--| label: sql-preview-prepare-baby-name-decades
+--| connection: con
 SELECT DISTINCT year, decade FROM ssa_with_decades WHERE year IN (1880,1889,1890,2019) ORDER BY year;
 ```
 
@@ -293,13 +315,15 @@ ssa_with_decades |>
 
 ```{python}
 #| label: py-format-baby-names
+#| results: asis
 baby_names_uppercase = ssa_with_decades.assign(name=ssa_with_decades["name"].str.upper())
 
 baby_names_yearly_prepared = baby_names_uppercase.assign(
     name=baby_names_uppercase["name"].str.replace(r"[\s-]", "", regex=True)
 )
 
-baby_names_yearly_prepared.head(6)
+from translations.python.display_tables import show_table
+show_table(baby_names_yearly_prepared.head(6))
 ```
 
 ###### SQL
@@ -312,13 +336,77 @@ SELECT upper(name) AS name, sex, year, decade, births FROM ssa_with_decades;
 
 CREATE OR REPLACE TABLE baby_names_yearly_prepared AS
 SELECT regexp_replace(name, '[\s-]', '', 'g') AS name, sex, year, decade, births FROM baby_names_uppercase;
+```
 
+```{sql}
+--| label: sql-preview-format-baby-names
+--| connection: con
 SELECT * FROM baby_names_yearly_prepared ORDER BY year, births DESC LIMIT 6;
 ```
 
 ###### Excel
 
 The annual query applies `Text.Upper`, then `Text.Remove` for spaces, hyphens, tabs and line breaks. This matches the characters present in the saved SSA names. Full names remain intact.
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>sex</th>
+      <th>year</th>
+      <th>decade</th>
+      <th>births</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>EMILY</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>25959</td>
+    </tr>
+    <tr>
+      <td>HANNAH</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>23087</td>
+    </tr>
+    <tr>
+      <td>MADISON</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>19968</td>
+    </tr>
+    <tr>
+      <td>ASHLEY</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>18000</td>
+    </tr>
+    <tr>
+      <td>SARAH</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>17715</td>
+    </tr>
+    <tr>
+      <td>ALEXIS</td>
+      <td>F</td>
+      <td>2000</td>
+      <td>2000</td>
+      <td>17631</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_yearly_prepared</code>. Showing 6 of 1,990,503 rows.</p></div>
+
+```
 
 :::
 
@@ -348,12 +436,14 @@ ssa_decade_counts |>
 
 ```{python}
 #| label: py-count-baby-names
+#| results: asis
 ssa_decade_counts = (
     baby_names_yearly_prepared.groupby(["name", "decade"], as_index=False)
     .agg(births=("births", "sum"))
 )
 
-ssa_decade_counts.head(6)
+from translations.python.display_tables import show_table
+show_table(ssa_decade_counts.head(6))
 ```
 
 ###### SQL
@@ -364,7 +454,11 @@ ssa_decade_counts.head(6)
 CREATE OR REPLACE TABLE ssa_decade_counts AS
 SELECT name, decade, SUM(births) AS births
 FROM baby_names_yearly_prepared GROUP BY name, decade;
+```
 
+```{sql}
+--| label: sql-preview-count-baby-names
+--| connection: con
 SELECT * FROM ssa_decade_counts ORDER BY name, decade LIMIT 6;
 ```
 
@@ -405,6 +499,7 @@ baby_names_rank_by_decade_prepared |>
 
 ```{python}
 #| label: py-rank-baby-names
+#| results: asis
 ssa_decades_sorted = ssa_decade_counts.sort_values(
     ["decade", "births", "name"], ascending=[True, False, True]
 )
@@ -413,7 +508,8 @@ ssa_decade_positions = ssa_decades_sorted.groupby("decade").cumcount() + 1
 
 baby_names_rank_by_decade_prepared = ssa_decades_sorted.assign(rank=ssa_decade_positions)
 
-baby_names_rank_by_decade_prepared.query("rank <= 5")
+from translations.python.display_tables import show_table
+show_table(baby_names_rank_by_decade_prepared.query("rank <= 5"))
 ```
 
 ###### SQL
@@ -424,7 +520,11 @@ baby_names_rank_by_decade_prepared.query("rank <= 5")
 CREATE OR REPLACE TABLE baby_names_rank_by_decade_prepared AS
 SELECT *, ROW_NUMBER() OVER (PARTITION BY decade ORDER BY births DESC, name ASC) AS rank
 FROM ssa_decade_counts;
+```
 
+```{sql}
+--| label: sql-preview-rank-baby-names
+--| connection: con
 SELECT * FROM baby_names_rank_by_decade_prepared WHERE rank <= 5 ORDER BY decade, rank;
 ```
 
@@ -443,6 +543,59 @@ let
     Prepared = Table.SelectColumns(Expanded, {"name", "decade", "births", "rank"})
 in
     Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>decade</th>
+      <th>births</th>
+      <th>rank</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>JACOB</td>
+      <td>2000</td>
+      <td>274600</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>MICHAEL</td>
+      <td>2000</td>
+      <td>251539</td>
+      <td>2</td>
+    </tr>
+    <tr>
+      <td>JOSHUA</td>
+      <td>2000</td>
+      <td>232528</td>
+      <td>3</td>
+    </tr>
+    <tr>
+      <td>EMILY</td>
+      <td>2000</td>
+      <td>224161</td>
+      <td>4</td>
+    </tr>
+    <tr>
+      <td>MATTHEW</td>
+      <td>2000</td>
+      <td>222020</td>
+      <td>5</td>
+    </tr>
+    <tr>
+      <td>DANIEL</td>
+      <td>2000</td>
+      <td>204483</td>
+      <td>6</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_rank_by_decade_prepared</code>. Showing 6 of 328,552 rows.</p></div>
+
 ```
 
 :::
@@ -476,12 +629,14 @@ baby_names_top100_by_decade_prepared |>
 
 ```{python}
 #| label: py-select-top-100-names
+#| results: asis
 baby_names_top100_by_decade_prepared = (
     baby_names_rank_by_decade_prepared.query("rank <= 100")
     .filter(items=["decade", "name"])
 )
 
-baby_names_top100_by_decade_prepared.groupby("decade").head(3)
+from translations.python.display_tables import show_table
+show_table(baby_names_top100_by_decade_prepared.groupby("decade").head(3))
 ```
 
 ###### SQL
@@ -491,7 +646,11 @@ baby_names_top100_by_decade_prepared.groupby("decade").head(3)
 --| connection: con
 CREATE OR REPLACE TABLE baby_names_top100_by_decade_prepared AS
 SELECT decade, name FROM baby_names_rank_by_decade_prepared WHERE rank <= 100;
+```
 
+```{sql}
+--| label: sql-preview-select-top-100-names
+--| connection: con
 SELECT decade, count(*) AS names FROM baby_names_top100_by_decade_prepared GROUP BY decade ORDER BY decade;
 ```
 
@@ -505,6 +664,45 @@ let
     Prepared = Table.SelectColumns(Selected, {"decade", "name"})
 in
     Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>decade</th>
+      <th>name</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>2000</td>
+      <td>JACOB</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>MICHAEL</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>JOSHUA</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>EMILY</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>MATTHEW</td>
+    </tr>
+    <tr>
+      <td>2000</td>
+      <td>DANIEL</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_top100_by_decade_prepared</code>. Showing 6 of 1,400 rows.</p></div>
+
 ```
 
 :::
@@ -569,6 +767,7 @@ baby_names_peak_birth_count_decade |>
 
 ```{python}
 #| label: py-baby-name-peak-count-decade
+#| results: asis
 baby_name_peak_counts = ssa_decade_counts.groupby("name", as_index=False).agg(births=("births", "max"))
 
 baby_names_peak_birth_count_decade = (
@@ -576,7 +775,8 @@ baby_names_peak_birth_count_decade = (
     .rename(columns={"decade": "peak_birth_count_decade", "births": "peak_birth_count"})
 )
 
-baby_names_peak_birth_count_decade.query("name in ['ALICE', 'OLIVER']")
+from translations.python.display_tables import show_table
+show_table(baby_names_peak_birth_count_decade.query("name in ['ALICE', 'OLIVER']"))
 ```
 
 ###### SQL
@@ -591,7 +791,11 @@ SELECT name, MAX(births) AS births FROM ssa_decade_counts GROUP BY name;
 CREATE OR REPLACE TABLE baby_names_peak_birth_count_decade AS
 SELECT name, decade AS peak_birth_count_decade, births AS peak_birth_count
 FROM ssa_decade_counts JOIN baby_name_peak_counts USING (name, births);
+```
 
+```{sql}
+--| label: sql-preview-baby-name-peak-count-decade
+--| connection: con
 SELECT * FROM baby_names_peak_birth_count_decade WHERE name IN ('ALICE','OLIVER') ORDER BY name, peak_birth_count_decade;
 ```
 
@@ -608,6 +812,52 @@ let
     Prepared = Table.SelectColumns(Named, {"name", "peak_birth_count_decade", "peak_birth_count"})
 in
     Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>peak_birth_count_decade</th>
+      <th>peak_birth_count</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ETHAN</td>
+      <td>2000</td>
+      <td>202208</td>
+    </tr>
+    <tr>
+      <td>MADISON</td>
+      <td>2000</td>
+      <td>194212</td>
+    </tr>
+    <tr>
+      <td>EMMA</td>
+      <td>2010</td>
+      <td>195232</td>
+    </tr>
+    <tr>
+      <td>ALEXIS</td>
+      <td>2000</td>
+      <td>158863</td>
+    </tr>
+    <tr>
+      <td>OLIVIA</td>
+      <td>2010</td>
+      <td>184729</td>
+    </tr>
+    <tr>
+      <td>ABIGAIL</td>
+      <td>2000</td>
+      <td>151185</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_peak_birth_count_decade</code>. Showing 6 of 103,069 rows.</p></div>
+
 ```
 
 :::
@@ -664,6 +914,7 @@ baby_names_best_rank_decade |>
 
 ```{python}
 #| label: py-baby-name-best-rank-decade
+#| results: asis
 baby_name_highest_ranks = (
     baby_names_rank_by_decade_prepared.groupby("name", as_index=False).agg(rank=("rank", "min"))
 )
@@ -673,7 +924,8 @@ baby_names_best_rank_decade = (
     .filter(items=["name", "decade", "rank"])
 )
 
-baby_names_best_rank_decade.query("name in ['ALICE', 'OLIVER']")
+from translations.python.display_tables import show_table
+show_table(baby_names_best_rank_decade.query("name in ['ALICE', 'OLIVER']"))
 ```
 
 ###### SQL
@@ -687,7 +939,11 @@ SELECT name, MIN(rank) AS rank FROM baby_names_rank_by_decade_prepared GROUP BY 
 CREATE OR REPLACE TABLE baby_names_best_rank_decade AS
 SELECT name, decade, rank FROM baby_names_rank_by_decade_prepared
 JOIN baby_name_highest_ranks USING (name, rank);
+```
 
+```{sql}
+--| label: sql-preview-baby-name-best-rank-decade
+--| connection: con
 SELECT * FROM baby_names_best_rank_decade WHERE name IN ('ALICE','OLIVER') ORDER BY name, decade;
 ```
 
@@ -703,6 +959,52 @@ let
     Prepared = Table.SelectColumns(AllTiedDecades, {"name", "decade", "rank"})
 in
     Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>decade</th>
+      <th>rank</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>JACOB</td>
+      <td>2000</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>JOSHUA</td>
+      <td>2000</td>
+      <td>3</td>
+    </tr>
+    <tr>
+      <td>EMILY</td>
+      <td>2000</td>
+      <td>4</td>
+    </tr>
+    <tr>
+      <td>DANIEL</td>
+      <td>2000</td>
+      <td>6</td>
+    </tr>
+    <tr>
+      <td>ANDREW</td>
+      <td>2000</td>
+      <td>8</td>
+    </tr>
+    <tr>
+      <td>ETHAN</td>
+      <td>2000</td>
+      <td>9</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_best_rank_decade</code>. Showing 6 of 99,595 rows.</p></div>
+
 ```
 
 :::
@@ -822,11 +1124,13 @@ baby_names_weighted_years |>
 
 ```{python}
 #| label: py-weight-baby-name-years
+#| results: asis
 baby_names_weighted_years = baby_names_yearly_prepared.assign(
     birth_year_total=baby_names_yearly_prepared["year"] * baby_names_yearly_prepared["births"]
 )
 
-baby_names_weighted_years.head(6)
+from translations.python.display_tables import show_table
+show_table(baby_names_weighted_years.head(6))
 ```
 
 ###### SQL
@@ -836,7 +1140,11 @@ baby_names_weighted_years.head(6)
 --| connection: con
 CREATE OR REPLACE TABLE baby_names_weighted_years AS
 SELECT *, year * births AS birth_year_total FROM baby_names_yearly_prepared;
+```
 
+```{sql}
+--| label: sql-preview-weight-baby-name-years
+--| connection: con
 SELECT * FROM baby_names_weighted_years ORDER BY year, births DESC LIMIT 6;
 ```
 
@@ -875,12 +1183,14 @@ baby_names_year_totals |>
 
 ```{python}
 #| label: py-total-weighted-baby-name-years
+#| results: asis
 baby_names_year_totals = (
     baby_names_weighted_years.groupby("name", as_index=False)
     .agg(birth_year_total=("birth_year_total", "sum"), total_births=("births", "sum"))
 )
 
-baby_names_year_totals.query("name in ['ALICE', 'OLIVER']")
+from translations.python.display_tables import show_table
+show_table(baby_names_year_totals.query("name in ['ALICE', 'OLIVER']"))
 ```
 
 ###### SQL
@@ -891,7 +1201,11 @@ baby_names_year_totals.query("name in ['ALICE', 'OLIVER']")
 CREATE OR REPLACE TABLE baby_names_year_totals AS
 SELECT name, SUM(birth_year_total) AS birth_year_total, SUM(births) AS total_births
 FROM baby_names_weighted_years GROUP BY name;
+```
 
+```{sql}
+--| label: sql-preview-total-weighted-baby-name-years
+--| connection: con
 SELECT * FROM baby_names_year_totals WHERE name IN ('ALICE','OLIVER') ORDER BY name;
 ```
 
@@ -926,13 +1240,15 @@ baby_names_average_birth_year |>
 
 ```{python}
 #| label: py-average-baby-name-birth-year
+#| results: asis
 baby_names_average_birth_year = (
     baby_names_year_totals.assign(
         average_birth_year=baby_names_year_totals["birth_year_total"] / baby_names_year_totals["total_births"]
     ).filter(items=["name", "average_birth_year"])
 )
 
-baby_names_average_birth_year.query("name in ['ALICE', 'OLIVER']")
+from translations.python.display_tables import show_table
+show_table(baby_names_average_birth_year.query("name in ['ALICE', 'OLIVER']"))
 ```
 
 ###### SQL
@@ -942,7 +1258,11 @@ baby_names_average_birth_year.query("name in ['ALICE', 'OLIVER']")
 --| connection: con
 CREATE OR REPLACE TABLE baby_names_average_birth_year AS
 SELECT name, birth_year_total / total_births AS average_birth_year FROM baby_names_year_totals;
+```
 
+```{sql}
+--| label: sql-preview-average-baby-name-birth-year
+--| connection: con
 SELECT * FROM baby_names_average_birth_year WHERE name IN ('ALICE','OLIVER') ORDER BY name;
 ```
 
@@ -958,6 +1278,45 @@ let
     Prepared = Table.SelectColumns(AverageYear, {"name", "average_birth_year"})
 in
     Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+      <th>average_birth_year</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>EMILY</td>
+      <td>1989.773643</td>
+    </tr>
+    <tr>
+      <td>HANNAH</td>
+      <td>1996.143149</td>
+    </tr>
+    <tr>
+      <td>MADISON</td>
+      <td>2003.955436</td>
+    </tr>
+    <tr>
+      <td>ASHLEY</td>
+      <td>1991.968384</td>
+    </tr>
+    <tr>
+      <td>SARAH</td>
+      <td>1974.855510</td>
+    </tr>
+    <tr>
+      <td>ALEXIS</td>
+      <td>1999.202111</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>baby_names_average_birth_year</code>. Showing 6 of 99,538 rows.</p></div>
+
 ```
 
 :::
@@ -1099,9 +1458,11 @@ all_distinct_baby_names |>
 
 ```{python}
 #| label: py-list-all-ssa-names
+#| results: asis
 all_distinct_baby_names = baby_names_yearly_prepared.filter(items=["name"]).drop_duplicates()
 
-all_distinct_baby_names.head(6)
+from translations.python.display_tables import show_table
+show_table(all_distinct_baby_names.head(6))
 ```
 
 ###### SQL
@@ -1111,7 +1472,11 @@ all_distinct_baby_names.head(6)
 --| connection: con
 CREATE OR REPLACE TABLE all_distinct_baby_names AS
 SELECT DISTINCT name FROM baby_names_yearly_prepared;
+```
 
+```{sql}
+--| label: sql-preview-list-all-ssa-names
+--| connection: con
 SELECT * FROM all_distinct_baby_names ORDER BY name LIMIT 6;
 ```
 
@@ -1125,6 +1490,38 @@ let
     Prepared = Table.Distinct(Names)
 in
     Prepared
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>name</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>EMILY</td>
+    </tr>
+    <tr>
+      <td>HANNAH</td>
+    </tr>
+    <tr>
+      <td>MADISON</td>
+    </tr>
+    <tr>
+      <td>ASHLEY</td>
+    </tr>
+    <tr>
+      <td>SARAH</td>
+    </tr>
+    <tr>
+      <td>ALEXIS</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>all_distinct_baby_names</code>. Showing 6 of 99,538 rows.</p></div>
+
 ```
 
 :::

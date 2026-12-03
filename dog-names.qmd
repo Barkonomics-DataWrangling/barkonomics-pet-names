@@ -39,6 +39,7 @@ dogs_raw |>
 
 ```{python}
 #| label: py-read-license-records
+#| results: asis
 import pandas as pd
 
 # Match readr's empty/NA handling; other pandas default missing tokens remain literal text.
@@ -46,6 +47,9 @@ dogs_raw = pd.read_csv("data/raw/nyc-dogs-2024.csv", dtype="str", keep_default_n
 for column_name in dogs_raw.columns:
     dogs_raw[column_name] = dogs_raw[column_name].str.strip()
 dogs_raw = dogs_raw.replace({"": pd.NA, "NA": pd.NA})
+
+from translations.python.display_tables import show_table
+show_table(dogs_raw)
 ```
 
 ###### SQL
@@ -56,6 +60,12 @@ dogs_raw = dogs_raw.replace({"": pd.NA, "NA": pd.NA})
 CREATE OR REPLACE TABLE dogs_raw AS
 SELECT row_number() OVER () AS source_row_id, *
 FROM read_csv('data/raw/nyc-dogs-2024.csv', all_varchar=true, nullstr=['', 'NA']);
+```
+
+```{sql}
+--| label: sql-preview-read-license-records
+--| connection: con
+SELECT * FROM dogs_raw LIMIT 6;
 ```
 
 ###### Excel
@@ -96,13 +106,19 @@ licenses_numbered |>
 
 ```{python}
 #| label: py-number-source-records
+#| results: asis
 licenses_numbered = dogs_raw.assign(source_row_id=range(1, len(dogs_raw) + 1))
+
+from translations.python.display_tables import show_table
+show_table(dogs_raw)
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-number-source-records
+--| label: sql-preview-number-source-records
 --| connection: con
 -- SQL combines this operation with the next named transformation.
 SELECT count(*) AS records FROM dogs_raw;
@@ -150,6 +166,7 @@ licenses_renamed |>
 
 ```{python}
 #| label: py-name-license-columns
+#| results: asis
 licenses_renamed = licenses_numbered.rename(columns={
     "animalname": "name", "animalgender": "sex", "animalbirth": "birth_year", "breedname": "breed",
     "licenseissueddate": "license_issue_date", "licenseexpireddate": "license_expiry_date",
@@ -157,6 +174,9 @@ licenses_renamed = licenses_numbered.rename(columns={
 licenses_renamed["birth_year"] = pd.to_numeric(licenses_renamed["birth_year"])
 licenses_renamed["license_issue_date"] = pd.to_datetime(licenses_renamed["license_issue_date"])
 licenses_renamed["license_expiry_date"] = pd.to_datetime(licenses_renamed["license_expiry_date"])
+
+from translations.python.display_tables import show_table
+show_table(licenses_renamed)
 ```
 
 ###### SQL
@@ -170,6 +190,12 @@ SELECT source_row_id, trim(animalname) AS name, trim(animalgender) AS sex,
        trim(zipcode) AS zipcode, CAST(licenseissueddate AS TIMESTAMP) AS license_issue_date,
        CAST(licenseexpireddate AS TIMESTAMP) AS license_expiry_date
 FROM dogs_raw;
+```
+
+```{sql}
+--| label: sql-preview-name-license-columns
+--| connection: con
+SELECT * FROM licenses_renamed LIMIT 6;
 ```
 
 ###### Excel
@@ -223,6 +249,7 @@ missing_by_zip |>
 
 ```{python}
 #| label: py-summarize-missingness-by-zip
+#| results: asis
 missing_name_labels = ["UNKNOWN", "NAME NOT PROVIDED", "NONE", "NA", ".", "NONAME"]
 licenses_missingness = licenses_renamed.assign(
     missing_name=licenses_renamed["name"].isna() | licenses_renamed["name"].isin(missing_name_labels)
@@ -231,6 +258,9 @@ missing_by_zip = licenses_missingness.groupby("zipcode", dropna=False, as_index=
     source_license_records=("source_row_id", "size"), missing_name_records=("missing_name", "sum")
 )
 missing_by_zip = missing_by_zip.assign(missing_name_share=missing_by_zip["missing_name_records"] / missing_by_zip["source_license_records"])
+
+from translations.python.display_tables import show_table
+show_table(missing_by_zip)
 ```
 
 ###### SQL
@@ -243,6 +273,12 @@ SELECT zipcode, count(*) AS source_license_records,
        count(*) FILTER (WHERE name IS NULL OR name IN ('UNKNOWN','NAME NOT PROVIDED','NONE','NA','.','NONAME')) AS missing_name_records,
        missing_name_records::DOUBLE / source_license_records AS missing_name_share
 FROM licenses_renamed GROUP BY zipcode;
+```
+
+```{sql}
+--| label: sql-preview-summarize-missingness-by-zip
+--| connection: con
+SELECT * FROM missing_by_zip LIMIT 6;
 ```
 
 ###### Excel
@@ -283,7 +319,11 @@ named_licenses |>
 
 ```{python}
 #| label: py-exclude-missing-names
+#| results: asis
 named_licenses = licenses_missingness.query("not missing_name").drop(columns="missing_name")
+
+from translations.python.display_tables import show_table
+show_table(named_licenses)
 ```
 
 ###### SQL
@@ -293,6 +333,12 @@ named_licenses = licenses_missingness.query("not missing_name").drop(columns="mi
 --| connection: con
 CREATE OR REPLACE TABLE named_licenses AS
 SELECT * FROM licenses_renamed WHERE name IS NOT NULL AND name NOT IN ('UNKNOWN','NAME NOT PROVIDED','NONE','NA','.','NONAME');
+```
+
+```{sql}
+--| label: sql-preview-exclude-missing-names
+--| connection: con
+SELECT * FROM named_licenses LIMIT 6;
 ```
 
 ###### Excel
@@ -351,10 +397,14 @@ usable_licenses |>
 
 ```{python}
 #| label: py-exclude-unusable-birth-years
+#| results: asis
 licenses_with_age = named_licenses.assign(issue_year=named_licenses["license_issue_date"].dt.year)
 licenses_with_age = licenses_with_age.assign(age_at_issue=licenses_with_age["issue_year"] - licenses_with_age["birth_year"])
 excluded_birth_year_licenses = licenses_with_age.query("age_at_issue < 0 or age_at_issue > 25")
 usable_licenses = licenses_with_age.query("0 <= age_at_issue <= 25").drop(columns=["issue_year", "age_at_issue"])
+
+from translations.python.display_tables import show_table
+show_table(usable_licenses)
 ```
 
 ###### SQL
@@ -367,6 +417,12 @@ SELECT *, year(license_issue_date) - birth_year AS age_at_issue FROM named_licen
 
 CREATE OR REPLACE TABLE usable_licenses AS
 SELECT * EXCLUDE (age_at_issue) FROM licenses_with_age WHERE age_at_issue BETWEEN 0 AND 25;
+```
+
+```{sql}
+--| label: sql-preview-exclude-unusable-birth-years
+--| connection: con
+SELECT * FROM usable_licenses LIMIT 6;
 ```
 
 ###### Excel
@@ -420,13 +476,19 @@ licenses_for_formatting |>
 
 ```{python}
 #| label: py-prepare-cleaning-report-fields
+#| results: asis
 licenses_for_formatting = usable_licenses.assign(compound_name=usable_licenses["name"].str.contains(r"\S\s+\S|[^\s-]-[^\s-]"))
+
+from translations.python.display_tables import show_table
+show_table(licenses_for_formatting)
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-prepare-cleaning-report-fields
+--| label: sql-preview-prepare-cleaning-report-fields
 --| connection: con
 -- SQL combines this operation with the next named transformation.
 SELECT count(*) AS records FROM dogs_raw;
@@ -476,8 +538,12 @@ name_formatting_examples |>
 
 ```{python}
 #| label: py-format-names
+#| results: asis
 licenses_uppercase = licenses_for_formatting.assign(name=licenses_for_formatting["name"].str.upper())
 licenses_with_matching_names = licenses_uppercase.assign(name=licenses_uppercase["name"].str.replace(r"[\s-]", "", regex=True))
+
+from translations.python.display_tables import show_table
+show_table(licenses_with_matching_names)
 ```
 
 ###### SQL
@@ -487,6 +553,12 @@ licenses_with_matching_names = licenses_uppercase.assign(name=licenses_uppercase
 --| connection: con
 CREATE OR REPLACE TABLE licenses_with_matching_names AS
 SELECT * EXCLUDE (name), regexp_replace(upper(name), '[\s-]', '', 'g') AS name FROM usable_licenses;
+```
+
+```{sql}
+--| label: sql-preview-format-names
+--| connection: con
+SELECT * FROM licenses_with_matching_names LIMIT 6;
 ```
 
 ###### Excel
@@ -611,9 +683,13 @@ licenses_with_matching_names |>
 
 ```{python}
 #| label: py-remove-repeated-license-records
+#| results: asis
 identity_columns = ["name", "sex", "birth_year", "breed"]
 license_columns = identity_columns + ["zipcode", "license_issue_date", "license_expiry_date"]
 licenses_unique = licenses_with_matching_names.drop_duplicates(license_columns)
+
+from translations.python.display_tables import show_table
+show_table(licenses_unique)
 ```
 
 ###### SQL
@@ -628,6 +704,12 @@ SELECT *, row_number() OVER (
 
 CREATE OR REPLACE TABLE licenses_unique AS
 SELECT * EXCLUDE (copy_number) FROM licenses_numbered_copies WHERE copy_number = 1;
+```
+
+```{sql}
+--| label: sql-preview-remove-repeated-license-records
+--| connection: con
+SELECT * FROM licenses_unique LIMIT 6;
 ```
 
 ###### Excel
@@ -669,14 +751,20 @@ license_records_b <- license_records_a
 
 ```{python}
 #| label: py-prepare-license-pair-columns
+#| results: asis
 license_records_a = licenses_unique[identity_columns + ["source_row_id", "zipcode", "license_issue_date", "license_expiry_date"]]
 license_records_b = license_records_a
+
+from translations.python.display_tables import show_table
+show_table(license_records_b)
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-prepare-license-pair-columns
+--| label: sql-preview-prepare-license-pair-columns
 --| connection: con
 -- SQL combines this operation with the next named transformation.
 SELECT count(*) AS records FROM licenses_unique;
@@ -731,13 +819,19 @@ license_records_a |>
 
 ```{python}
 #| label: py-pair-matching-licenses
+#| results: asis
 license_pairs = license_records_a.merge(license_records_b, on=identity_columns, suffixes=("_a", "_b"))
+
+from translations.python.display_tables import show_table
+show_table(license_pairs)
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-pair-matching-licenses
+--| label: sql-preview-pair-matching-licenses
 --| connection: con
 -- SQL combines this operation with the next named transformation.
 SELECT count(*) AS records FROM licenses_unique;
@@ -791,7 +885,11 @@ license_pairs |>
 
 ```{python}
 #| label: py-order-license-pairs
+#| results: asis
 license_pairs_in_date_order = license_pairs.query("license_issue_date_b > license_issue_date_a")
+
+from translations.python.display_tables import show_table
+show_table(license_pairs_in_date_order)
 ```
 
 ###### SQL
@@ -809,6 +907,12 @@ FROM licenses_unique a JOIN licenses_unique b
 ON a.name IS NOT DISTINCT FROM b.name AND a.sex IS NOT DISTINCT FROM b.sex
 AND a.birth_year IS NOT DISTINCT FROM b.birth_year AND a.breed IS NOT DISTINCT FROM b.breed
 WHERE b.license_issue_date > a.license_issue_date;
+```
+
+```{sql}
+--| label: sql-preview-order-license-pairs
+--| connection: con
+SELECT * FROM license_pairs_in_date_order LIMIT 6;
 ```
 
 ###### Excel
@@ -858,16 +962,22 @@ license_pairs_in_date_order |>
 
 ```{python}
 #| label: py-subtract-license-dates
+#| results: asis
 license_time_differences = license_pairs_in_date_order.assign(
     time_from_expiry=license_pairs_in_date_order["license_issue_date_b"] - license_pairs_in_date_order["license_expiry_date_a"],
     time_between_issues=license_pairs_in_date_order["license_issue_date_b"] - license_pairs_in_date_order["license_issue_date_a"],
 )
+
+from translations.python.display_tables import show_table
+show_table(license_time_differences)
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-subtract-license-dates
+--| label: sql-preview-subtract-license-dates
 --| connection: con
 -- SQL combines this operation with the next named transformation.
 SELECT count(*) AS records FROM licenses_unique;
@@ -909,10 +1019,14 @@ license_time_differences |>
 
 ```{python}
 #| label: py-express-license-gaps-in-days
+#| results: asis
 license_date_gaps = license_time_differences.assign(
     days_from_expiry=license_time_differences["time_from_expiry"] / pd.Timedelta(days=1),
     days_between_issues=license_time_differences["time_between_issues"] / pd.Timedelta(days=1),
 ).drop(columns=["time_from_expiry", "time_between_issues"])
+
+from translations.python.display_tables import show_table
+show_table(license_date_gaps)
 ```
 
 ###### SQL
@@ -924,6 +1038,12 @@ CREATE OR REPLACE TABLE license_date_gaps AS
 SELECT *, epoch(license_issue_date_b - license_expiry_date_a) / 86400 AS days_from_expiry,
           epoch(license_issue_date_b - license_issue_date_a) / 86400 AS days_between_issues
 FROM license_pairs_in_date_order;
+```
+
+```{sql}
+--| label: sql-preview-express-license-gaps-in-days
+--| connection: con
+SELECT * FROM license_date_gaps LIMIT 6;
 ```
 
 ###### Excel
@@ -1033,6 +1153,7 @@ license_date_gaps |>
 
 ```{python}
 #| label: py-find-likely-license-term-changes
+#| results: asis
 term_change_window_days = 14
 term_change_dates = license_date_gaps.assign(
     expiry_month_a=license_date_gaps["license_expiry_date_a"].dt.month,
@@ -1046,6 +1167,9 @@ possible_term_changes = term_change_dates.query(
     "zipcode_a == zipcode_b and days_between_issues <= @term_change_window_days "
     "and expiry_month_a == expiry_month_b and expiry_day_a == expiry_day_b and expiry_year_b > expiry_year_a"
 )
+
+from translations.python.display_tables import show_table
+show_table(possible_term_changes)
 ```
 
 ###### SQL
@@ -1059,6 +1183,12 @@ WHERE zipcode_a = zipcode_b AND days_between_issues <= 14
 AND month(license_expiry_date_a) = month(license_expiry_date_b)
 AND day(license_expiry_date_a) = day(license_expiry_date_b)
 AND year(license_expiry_date_b) > year(license_expiry_date_a);
+```
+
+```{sql}
+--| label: sql-preview-find-likely-license-term-changes
+--| connection: con
+SELECT * FROM possible_term_changes LIMIT 6;
 ```
 
 ###### Excel
@@ -1101,6 +1231,7 @@ accepted_term_changes |>
 
 ```{python}
 #| label: py-keep-unambiguous-license-term-changes
+#| results: asis
 term_successors = possible_term_changes.groupby("source_row_id_a", as_index=False).agg(possible_replacements=("source_row_id_b", "size"))
 term_predecessors = possible_term_changes.groupby("source_row_id_b", as_index=False).agg(possible_originals=("source_row_id_a", "size"))
 accepted_term_changes = (
@@ -1108,6 +1239,9 @@ accepted_term_changes = (
     .merge(term_predecessors, on="source_row_id_b")
     .query("possible_replacements == 1 and possible_originals == 1")
 )
+
+from translations.python.display_tables import show_table
+show_table(accepted_term_changes)
 ```
 
 ###### SQL
@@ -1122,6 +1256,12 @@ FROM possible_term_changes;
 
 CREATE OR REPLACE TABLE accepted_term_changes AS
 SELECT * FROM term_change_competition WHERE possible_replacements = 1 AND possible_originals = 1;
+```
+
+```{sql}
+--| label: sql-preview-keep-unambiguous-license-term-changes
+--| connection: con
+SELECT * FROM accepted_term_changes LIMIT 6;
 ```
 
 ###### Excel
@@ -1173,11 +1313,15 @@ license_date_gaps |>
 
 ```{python}
 #| label: py-use-replacement-licenses-for-renewals
+#| results: asis
 replaced_license_rows = accepted_term_changes["source_row_id_a"]
 license_pairs_after_term_changes = license_date_gaps.loc[
     ~license_date_gaps["source_row_id_a"].isin(replaced_license_rows)
     & ~license_date_gaps["source_row_id_b"].isin(replaced_license_rows)
 ]
+
+from translations.python.display_tables import show_table
+show_table(license_pairs_after_term_changes)
 ```
 
 ###### SQL
@@ -1189,6 +1333,12 @@ CREATE OR REPLACE TABLE license_pairs_after_term_changes AS
 SELECT * FROM license_date_gaps
 WHERE source_row_id_a NOT IN (SELECT source_row_id_a FROM accepted_term_changes)
   AND source_row_id_b NOT IN (SELECT source_row_id_a FROM accepted_term_changes);
+```
+
+```{sql}
+--| label: sql-preview-use-replacement-licenses-for-renewals
+--| connection: con
+SELECT * FROM license_pairs_after_term_changes LIMIT 6;
 ```
 
 ###### Excel
@@ -1327,12 +1477,16 @@ possible_expiry_corrections |>
 
 ```{python}
 #| label: py-find-other-expiry-corrections
+#| results: asis
 correction_window_days = 5
 renewal_window_days = 30
 moving_window_days = 7
 possible_expiry_corrections = license_pairs_after_term_changes.query(
     "zipcode_a == zipcode_b and days_between_issues <= @correction_window_days and license_expiry_date_b != license_expiry_date_a"
 ).assign(link_reason="possible expiry correction")
+
+from translations.python.display_tables import show_table
+show_table(possible_expiry_corrections)
 ```
 
 ###### SQL
@@ -1343,6 +1497,12 @@ possible_expiry_corrections = license_pairs_after_term_changes.query(
 CREATE OR REPLACE TABLE possible_expiry_corrections AS
 SELECT *, 'possible expiry correction' AS link_reason FROM license_pairs_after_term_changes
 WHERE zipcode_a = zipcode_b AND days_between_issues <= 5 AND license_expiry_date_b != license_expiry_date_a;
+```
+
+```{sql}
+--| label: sql-preview-find-other-expiry-corrections
+--| connection: con
+SELECT * FROM possible_expiry_corrections LIMIT 6;
 ```
 
 ###### Excel
@@ -1388,9 +1548,13 @@ possible_same_zip_renewals |>
 
 ```{python}
 #| label: py-find-same-zip-renewals
+#| results: asis
 possible_same_zip_renewals = license_pairs_after_term_changes.query(
     "zipcode_a == zipcode_b and license_expiry_date_b > license_expiry_date_a and -@renewal_window_days <= days_from_expiry <= @renewal_window_days"
 ).assign(link_reason="renewal in same ZIP")
+
+from translations.python.display_tables import show_table
+show_table(possible_same_zip_renewals)
 ```
 
 ###### SQL
@@ -1401,6 +1565,12 @@ possible_same_zip_renewals = license_pairs_after_term_changes.query(
 CREATE OR REPLACE TABLE possible_same_zip_renewals AS
 SELECT *, 'renewal in same ZIP' AS link_reason FROM license_pairs_after_term_changes
 WHERE zipcode_a = zipcode_b AND license_expiry_date_b > license_expiry_date_a AND days_from_expiry BETWEEN -30 AND 30;
+```
+
+```{sql}
+--| label: sql-preview-find-same-zip-renewals
+--| connection: con
+SELECT * FROM possible_same_zip_renewals LIMIT 6;
 ```
 
 ###### Excel
@@ -1435,7 +1605,11 @@ bind_rows(possible_same_zip_renewals, possible_expiry_corrections) |>
 
 ```{python}
 #| label: py-combine-same-zip-candidates
+#| results: asis
 same_zip_candidates = pd.concat([possible_same_zip_renewals, possible_expiry_corrections], ignore_index=True).drop_duplicates(["source_row_id_a", "source_row_id_b"])
+
+from translations.python.display_tables import show_table
+show_table(same_zip_candidates)
 ```
 
 ###### SQL
@@ -1449,6 +1623,12 @@ SELECT * FROM possible_same_zip_renewals
 UNION ALL
 SELECT c.* FROM possible_expiry_corrections c
 WHERE NOT EXISTS (SELECT 1 FROM possible_same_zip_renewals r WHERE c.source_row_id_a=r.source_row_id_a AND c.source_row_id_b=r.source_row_id_b);
+```
+
+```{sql}
+--| label: sql-preview-combine-same-zip-candidates
+--| connection: con
+SELECT * FROM same_zip_candidates LIMIT 6;
 ```
 
 ###### Excel
@@ -1503,11 +1683,15 @@ same_zip_links |>
 
 ```{python}
 #| label: py-review-same-zip-competition
+#| results: asis
 same_zip_successors = same_zip_candidates.groupby("source_row_id_a", as_index=False).agg(possible_successors=("source_row_id_b", "size"))
 same_zip_predecessors = same_zip_candidates.groupby("source_row_id_b", as_index=False).agg(possible_predecessors=("source_row_id_a", "size"))
 same_zip_reviewed = same_zip_candidates.merge(same_zip_successors, on="source_row_id_a").merge(same_zip_predecessors, on="source_row_id_b")
 same_zip_links = same_zip_reviewed.assign(link_accepted=(same_zip_reviewed["possible_successors"] == 1) & (same_zip_reviewed["possible_predecessors"] == 1))
 accepted_same_zip_links = same_zip_links.query("link_accepted")
+
+from translations.python.display_tables import show_table
+show_table(accepted_same_zip_links)
 ```
 
 ###### SQL
@@ -1524,6 +1708,12 @@ SELECT *, possible_successors=1 AND possible_predecessors=1 AS link_accepted FRO
 
 CREATE OR REPLACE TABLE accepted_same_zip_links AS
 SELECT * FROM same_zip_links WHERE link_accepted;
+```
+
+```{sql}
+--| label: sql-preview-review-same-zip-competition
+--| connection: con
+SELECT * FROM accepted_same_zip_links LIMIT 6;
 ```
 
 ###### Excel
@@ -1590,11 +1780,15 @@ possible_cross_zip_renewals |>
 
 ```{python}
 #| label: py-find-cross-zip-renewals
+#| results: asis
 possible_cross_zip_renewals = license_pairs_after_term_changes.query(
     "zipcode_a != zipcode_b and license_expiry_date_b > license_expiry_date_a and -@moving_window_days <= days_from_expiry <= @moving_window_days"
 ).assign(link_reason="renewal across ZIPs")
 # Missing ZIPs do not satisfy R's equality or inequality filters.
 possible_cross_zip_renewals = possible_cross_zip_renewals.dropna(subset=["zipcode_a", "zipcode_b"])
+
+from translations.python.display_tables import show_table
+show_table(possible_cross_zip_renewals)
 ```
 
 ###### SQL
@@ -1605,6 +1799,12 @@ possible_cross_zip_renewals = possible_cross_zip_renewals.dropna(subset=["zipcod
 CREATE OR REPLACE TABLE possible_cross_zip_renewals AS
 SELECT *, 'renewal across ZIPs' AS link_reason FROM license_pairs_after_term_changes
 WHERE zipcode_a != zipcode_b AND license_expiry_date_b > license_expiry_date_a AND days_from_expiry BETWEEN -7 AND 7;
+```
+
+```{sql}
+--| label: sql-preview-find-cross-zip-renewals
+--| connection: con
+SELECT * FROM possible_cross_zip_renewals LIMIT 6;
 ```
 
 ###### Excel
@@ -1653,11 +1853,15 @@ cross_zip_priority_review |>
 
 ```{python}
 #| label: py-prioritize-same-zip-connections
+#| results: asis
 cross_zip_priority_review = possible_cross_zip_renewals.assign(same_zip_connection_takes_priority=(
     possible_cross_zip_renewals["source_row_id_a"].isin(accepted_same_zip_links["source_row_id_a"])
     | possible_cross_zip_renewals["source_row_id_b"].isin(accepted_same_zip_links["source_row_id_b"])
 ))
 remaining_cross_zip_candidates = cross_zip_priority_review.query("not same_zip_connection_takes_priority")
+
+from translations.python.display_tables import show_table
+show_table(remaining_cross_zip_candidates)
 ```
 
 ###### SQL
@@ -1672,6 +1876,12 @@ FROM possible_cross_zip_renewals;
 
 CREATE OR REPLACE TABLE remaining_cross_zip_candidates AS
 SELECT * FROM cross_zip_priority_review WHERE NOT same_zip_connection_takes_priority;
+```
+
+```{sql}
+--| label: sql-preview-prioritize-same-zip-connections
+--| connection: con
+SELECT * FROM remaining_cross_zip_candidates LIMIT 6;
 ```
 
 ###### Excel
@@ -1727,10 +1937,14 @@ cross_zip_links |>
 
 ```{python}
 #| label: py-review-cross-zip-competition
+#| results: asis
 cross_zip_successors = remaining_cross_zip_candidates.groupby("source_row_id_a", as_index=False).agg(possible_successors=("source_row_id_b", "size"))
 cross_zip_predecessors = remaining_cross_zip_candidates.groupby("source_row_id_b", as_index=False).agg(possible_predecessors=("source_row_id_a", "size"))
 cross_zip_reviewed = remaining_cross_zip_candidates.merge(cross_zip_successors, on="source_row_id_a").merge(cross_zip_predecessors, on="source_row_id_b")
 cross_zip_links = cross_zip_reviewed.assign(link_accepted=(cross_zip_reviewed["possible_successors"] == 1) & (cross_zip_reviewed["possible_predecessors"] == 1))
+
+from translations.python.display_tables import show_table
+show_table(cross_zip_links)
 ```
 
 ###### SQL
@@ -1744,6 +1958,12 @@ SELECT *, count(*) OVER (PARTITION BY source_row_id_a) AS possible_successors,
 
 CREATE OR REPLACE TABLE cross_zip_links AS
 SELECT *, possible_successors=1 AND possible_predecessors=1 AS link_accepted FROM cross_zip_competition;
+```
+
+```{sql}
+--| label: sql-preview-review-cross-zip-competition
+--| connection: con
+SELECT * FROM cross_zip_links LIMIT 6;
 ```
 
 ###### Excel
@@ -1794,9 +2014,13 @@ accepted_license_links |>
 
 ```{python}
 #| label: py-collect-license-link-decisions
+#| results: asis
 cross_zip_links_set_aside = cross_zip_priority_review.query("same_zip_connection_takes_priority").assign(link_accepted=False)
 license_links = pd.concat([same_zip_links, cross_zip_links, cross_zip_links_set_aside], ignore_index=True)
 accepted_license_links = license_links.query("link_accepted").sort_values(["license_issue_date_b", "source_row_id_b"])
+
+from translations.python.display_tables import show_table
+show_table(accepted_license_links)
 ```
 
 ###### SQL
@@ -1808,6 +2032,12 @@ CREATE OR REPLACE TABLE accepted_license_links AS
 SELECT source_row_id_a, source_row_id_b, link_reason, link_accepted, NULL::BOOLEAN AS same_zip_connection_takes_priority FROM same_zip_links WHERE link_accepted
 UNION ALL
 SELECT source_row_id_a, source_row_id_b, link_reason, link_accepted, same_zip_connection_takes_priority FROM cross_zip_links WHERE link_accepted;
+```
+
+```{sql}
+--| label: sql-preview-collect-license-link-decisions
+--| connection: con
+SELECT * FROM accepted_license_links LIMIT 6;
 ```
 
 ###### Excel
@@ -1867,9 +2097,13 @@ bind_rows(continuation_assignments, replacement_assignments) ->
 
 ```{python}
 #| label: py-record-license-group-assignments
+#| results: asis
 continuation_assignments = accepted_license_links[["source_row_id_a", "source_row_id_b"]].rename(columns={"source_row_id_a": "group_source_row", "source_row_id_b": "source_row_id"})
 replacement_assignments = accepted_term_changes[["source_row_id_b", "source_row_id_a"]].rename(columns={"source_row_id_b": "group_source_row", "source_row_id_a": "source_row_id"})
 group_assignments = pd.concat([continuation_assignments, replacement_assignments], ignore_index=True)
+
+from translations.python.display_tables import show_table
+show_table(group_assignments)
 ```
 
 ###### SQL
@@ -1881,6 +2115,12 @@ CREATE OR REPLACE TABLE group_assignments AS
 SELECT source_row_id_a AS group_source_row, source_row_id_b AS source_row_id FROM accepted_license_links
 UNION ALL
 SELECT source_row_id_b AS group_source_row, source_row_id_a AS source_row_id FROM accepted_term_changes;
+```
+
+```{sql}
+--| label: sql-preview-record-license-group-assignments
+--| connection: con
+SELECT * FROM group_assignments LIMIT 6;
 ```
 
 ###### Excel
@@ -1931,14 +2171,20 @@ license_groups_table |>
 
 ```{python}
 #| label: py-start-license-groups
+#| results: asis
 license_groups_table = licenses_unique[["source_row_id"]].assign(license_group=licenses_unique["source_row_id"])
 changed_records = len(license_groups_table)
+
+from translations.python.display_tables import show_table
+show_table(license_groups_table)
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-start-license-groups
+--| label: sql-preview-start-license-groups
 --| connection: con
 -- SQL combines this operation with the next named transformation.
 SELECT count(*) AS records FROM licenses_unique;
@@ -2049,6 +2295,7 @@ license_groups_table |>
 
 ```{python}
 #| label: py-repeat-license-group-updates
+#| results: asis
 while changed_records > 0:
     group_lookup = license_groups_table.rename(columns={"source_row_id": "group_source_row", "license_group": "proposed_group"})
     group_updates = group_assignments.merge(group_lookup, on="group_source_row", how="left", validate="many_to_one")
@@ -2056,6 +2303,9 @@ while changed_records > 0:
     groups_reviewed = groups_reviewed.assign(next_group=groups_reviewed["proposed_group"].fillna(groups_reviewed["license_group"]).astype("int64"))
     changed_records = (groups_reviewed["next_group"] != groups_reviewed["license_group"]).sum()
     license_groups_table = groups_reviewed[["source_row_id", "next_group"]].rename(columns={"next_group": "license_group"})
+
+from translations.python.display_tables import show_table
+show_table(license_groups_table)
 ```
 
 ###### SQL
@@ -2075,6 +2325,12 @@ WITH RECURSIVE group_rounds AS (
   ON assignment.group_source_row = previous.source_row_id
 )
 SELECT * FROM group_rounds;
+```
+
+```{sql}
+--| label: sql-preview-repeat-license-group-updates
+--| connection: con
+SELECT * FROM license_groups_table LIMIT 6;
 ```
 
 ###### Excel
@@ -2191,7 +2447,11 @@ licenses_unique |>
 
 ```{python}
 #| label: py-attach-license-groups
+#| results: asis
 licenses_grouped = licenses_unique.merge(license_groups_table, on="source_row_id", how="left", validate="one_to_one")
+
+from translations.python.display_tables import show_table
+show_table(licenses_grouped)
 ```
 
 ###### SQL
@@ -2201,6 +2461,12 @@ licenses_grouped = licenses_unique.merge(license_groups_table, on="source_row_id
 --| connection: con
 CREATE OR REPLACE TABLE licenses_grouped AS
 SELECT * FROM licenses_unique LEFT JOIN license_groups_table USING (source_row_id);
+```
+
+```{sql}
+--| label: sql-preview-attach-license-groups
+--| connection: con
+SELECT * FROM licenses_grouped LIMIT 6;
 ```
 
 ###### Excel
@@ -2239,7 +2505,11 @@ licenses_grouped |>
 
 ```{python}
 #| label: py-estimate-individual-dogs
+#| results: asis
 dogs_consolidated = licenses_grouped.sort_values(["license_issue_date", "source_row_id"]).drop_duplicates("license_group")
+
+from translations.python.display_tables import show_table
+show_table(dogs_consolidated)
 ```
 
 ###### SQL
@@ -2250,6 +2520,12 @@ dogs_consolidated = licenses_grouped.sort_values(["license_issue_date", "source_
 CREATE OR REPLACE TABLE licenses_in_group_order AS
 SELECT *, row_number() OVER (PARTITION BY license_group ORDER BY license_issue_date, source_row_id) AS record_position
 FROM licenses_grouped;
+```
+
+```{sql}
+--| label: sql-preview-estimate-individual-dogs
+--| connection: con
+SELECT * FROM licenses_in_group_order LIMIT 6;
 ```
 
 ###### Excel
@@ -2300,8 +2576,12 @@ licenses_with_matching_names |>
 
 ```{python}
 #| label: py-record-license-membership
+#| results: asis
 unique_license_groups = licenses_grouped[license_columns + ["license_group"]]
 license_membership = licenses_with_matching_names.merge(unique_license_groups, on=license_columns, how="left", validate="many_to_one")[["source_row_id", "license_group"]]
+
+from translations.python.display_tables import show_table
+show_table(license_membership)
 ```
 
 ###### SQL
@@ -2321,6 +2601,12 @@ AND original.license_issue_date IS NOT DISTINCT FROM grouped.license_issue_date
 AND original.license_expiry_date IS NOT DISTINCT FROM grouped.license_expiry_date;
 ```
 
+```{sql}
+--| label: sql-preview-record-license-membership
+--| connection: con
+SELECT * FROM license_membership LIMIT 6;
+```
+
 ###### Excel
 
 In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
@@ -2328,6 +2614,45 @@ In the `dog_names` Power Query, these applied steps perform this operation. The 
 ```powerquery
     Correspondence = Table.NestedJoin(Formatted, LicenseFields, Grouped, LicenseFields, "Group", JoinKind.LeftOuter),
     Membership = Table.SelectColumns(Table.ExpandTableColumn(Correspondence, "Group", {"license_group"}), {"source_row_id", "license_group"})
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>source_row_id</th>
+      <th>license_group</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>473</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>2</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>3</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>4</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td>5</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>license_membership</code>. Showing 6 of 100,105 rows.</p></div>
+
 ```
 
 :::
@@ -2375,7 +2700,11 @@ dogs_prepared |>
 
 ```{python}
 #| label: py-select-dog-fields
+#| results: asis
 dogs_prepared = dogs_consolidated[["source_row_id", "name", "sex", "birth_year", "breed", "zipcode"]]
+
+from translations.python.display_tables import show_table
+show_table(dogs_prepared)
 ```
 
 ###### SQL
@@ -2387,12 +2716,85 @@ CREATE OR REPLACE TABLE dogs_prepared AS
 SELECT source_row_id, name, sex, birth_year, breed, zipcode FROM licenses_in_group_order WHERE record_position=1;
 ```
 
+```{sql}
+--| label: sql-preview-select-dog-fields
+--| connection: con
+SELECT * FROM dogs_prepared LIMIT 6;
+```
+
 ###### Excel
 
 In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.
 
 ```powerquery
     Prepared = Table.SelectColumns(Earliest, {"source_row_id", "name", "sex", "birth_year", "breed", "zipcode"}),
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>source_row_id</th>
+      <th>name</th>
+      <th>sex</th>
+      <th>birth_year</th>
+      <th>breed</th>
+      <th>zipcode</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>262</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2015</td>
+      <td>American Pit Bull Terrier/Pit Bull</td>
+      <td>11234</td>
+    </tr>
+    <tr>
+      <td>172</td>
+      <td>M.</td>
+      <td>F</td>
+      <td>2005</td>
+      <td>Shih Tzu</td>
+      <td>10469</td>
+    </tr>
+    <tr>
+      <td>509</td>
+      <td>CODY</td>
+      <td>M</td>
+      <td>2011</td>
+      <td>Pug</td>
+      <td>11217</td>
+    </tr>
+    <tr>
+      <td>970</td>
+      <td>TEDDY</td>
+      <td>M</td>
+      <td>2015</td>
+      <td>Portuguese Water Dog</td>
+      <td>10027</td>
+    </tr>
+    <tr>
+      <td>451</td>
+      <td>FIBI</td>
+      <td>F</td>
+      <td>2008</td>
+      <td>Shih Tzu</td>
+      <td>11367</td>
+    </tr>
+    <tr>
+      <td>795</td>
+      <td>ARTEMIS</td>
+      <td>F</td>
+      <td>2015</td>
+      <td>Shiba Inu</td>
+      <td>11201</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>dogs_prepared</code>. Showing 6 of 96,810 rows.</p></div>
+
 ```
 
 :::

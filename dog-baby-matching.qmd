@@ -28,9 +28,11 @@ baby_name_recognition_reference |>
 
 ```{python}
 #| label: py-mark-recorded-baby-names
+#| results: asis
 baby_name_recognition_reference = all_distinct_baby_names.assign(name_appears_in_ssa=True)
 
-baby_name_recognition_reference.head(6)
+from translations.python.display_tables import show_table
+show_table(baby_name_recognition_reference.head(6))
 ```
 
 ###### SQL
@@ -41,7 +43,11 @@ baby_name_recognition_reference.head(6)
 -- Run after the dog and baby preparation SQL files in the same connection.
 CREATE OR REPLACE TABLE baby_name_recognition_reference AS
 SELECT name, true AS name_appears_in_ssa FROM all_distinct_baby_names;
+```
 
+```{sql}
+--| label: sql-preview-mark-recorded-baby-names
+--| connection: con
 SELECT * FROM baby_name_recognition_reference LIMIT 6;
 ```
 
@@ -76,9 +82,11 @@ dogs_prepared |>
 
 ```{python}
 #| label: py-look-up-dog-name-recognition
+#| results: asis
 dogs_with_name_lookup = dogs_prepared.merge(baby_name_recognition_reference, on="name", how="left", validate="many_to_one")
 
-dogs_with_name_lookup.head(6)
+from translations.python.display_tables import show_table
+show_table(dogs_with_name_lookup.head(6))
 ```
 
 ###### SQL
@@ -89,7 +97,11 @@ dogs_with_name_lookup.head(6)
 CREATE OR REPLACE TABLE dogs_with_name_recognition AS
 SELECT dogs.*, coalesce(reference.name_appears_in_ssa, false) AS name_appears_in_ssa
 FROM dogs_prepared dogs LEFT JOIN baby_name_recognition_reference reference USING (name);
+```
 
+```{sql}
+--| label: sql-preview-look-up-dog-name-recognition
+--| connection: con
 SELECT * FROM dogs_with_name_recognition LIMIT 6;
 ```
 
@@ -132,15 +144,19 @@ dogs_with_name_recognition |>
 
 ```{python}
 #| label: py-mark-unmatched-dog-names
+#| results: asis
 dogs_with_name_recognition = dogs_with_name_lookup.assign(name_appears_in_ssa=dogs_with_name_lookup["name_appears_in_ssa"].eq(True))
 
-dogs_with_name_recognition.head(6)
+from translations.python.display_tables import show_table
+show_table(dogs_with_name_recognition.head(6))
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-mark-unmatched-dog-names
+--| label: sql-preview-mark-unmatched-dog-names
 --| connection: con
 SELECT * FROM dogs_with_name_recognition LIMIT 6;
 ```
@@ -182,12 +198,14 @@ baby_names_top100_decade_lists |>
 
 ```{python}
 #| label: py-collect-top100-decades
+#| results: asis
 baby_names_top100_decade_lists = (
     baby_names_top100_by_decade_prepared.sort_values(["name", "decade"])
     .groupby("name", as_index=False).agg(top100_decades=("decade", list))
 )
 
-baby_names_top100_decade_lists.head(6)
+from translations.python.display_tables import show_table
+show_table(baby_names_top100_decade_lists.head(6))
 ```
 
 ###### SQL
@@ -197,7 +215,11 @@ baby_names_top100_decade_lists.head(6)
 --| connection: con
 CREATE OR REPLACE TABLE baby_names_top100_decade_lists AS
 SELECT name, list(decade ORDER BY decade) AS top100_decades FROM baby_names_top100_by_decade_prepared GROUP BY name;
+```
 
+```{sql}
+--| label: sql-preview-collect-top100-decades
+--| connection: con
 SELECT * FROM baby_names_top100_decade_lists LIMIT 6;
 ```
 
@@ -236,9 +258,11 @@ dogs_with_top100_decades |>
 
 ```{python}
 #| label: py-attach-top100-decades
+#| results: asis
 dogs_with_top100_decades = dogs_with_name_recognition.merge(baby_names_top100_decade_lists, on="name", how="left", validate="many_to_one")
 
-dogs_with_top100_decades.head(6)
+from translations.python.display_tables import show_table
+show_table(dogs_with_top100_decades.head(6))
 ```
 
 ###### SQL
@@ -248,7 +272,11 @@ dogs_with_top100_decades.head(6)
 --| connection: con
 CREATE OR REPLACE TABLE dogs_with_top100_decades AS
 SELECT * FROM dogs_with_name_recognition LEFT JOIN baby_names_top100_decade_lists USING (name);
+```
 
+```{sql}
+--| label: sql-preview-attach-top100-decades
+--| connection: con
 SELECT * FROM dogs_with_top100_decades LIMIT 6;
 ```
 
@@ -290,12 +318,14 @@ baby_names_peak_decade_lists |>
 
 ```{python}
 #| label: py-collect-peak-birth-count-decades
+#| results: asis
 baby_names_peak_decade_lists = (
     baby_names_peak_birth_count_decade.sort_values(["name", "peak_birth_count_decade"])
     .groupby("name", as_index=False).agg(peak_birth_count_decades=("peak_birth_count_decade", list))
 )
 
-baby_names_peak_decade_lists.head(6)
+from translations.python.display_tables import show_table
+show_table(baby_names_peak_decade_lists.head(6))
 ```
 
 ###### SQL
@@ -306,7 +336,11 @@ baby_names_peak_decade_lists.head(6)
 CREATE OR REPLACE TABLE baby_names_peak_decade_lists AS
 SELECT name, list(peak_birth_count_decade ORDER BY peak_birth_count_decade) AS peak_birth_count_decades
 FROM baby_names_peak_birth_count_decade GROUP BY name;
+```
 
+```{sql}
+--| label: sql-preview-collect-peak-birth-count-decades
+--| connection: con
 SELECT * FROM baby_names_peak_decade_lists LIMIT 6;
 ```
 
@@ -344,9 +378,11 @@ dogs_with_peak_decades |>
 
 ```{python}
 #| label: py-attach-peak-birth-count-decades
+#| results: asis
 dogs_with_peak_decades = dogs_with_top100_decades.merge(baby_names_peak_decade_lists, on="name", how="left", validate="many_to_one")
 
-dogs_with_peak_decades.head(6)
+from translations.python.display_tables import show_table
+show_table(dogs_with_peak_decades.head(6))
 ```
 
 ###### SQL
@@ -356,7 +392,11 @@ dogs_with_peak_decades.head(6)
 --| connection: con
 CREATE OR REPLACE TABLE dogs_with_peak_decades AS
 SELECT * FROM dogs_with_top100_decades LEFT JOIN baby_names_peak_decade_lists USING (name);
+```
 
+```{sql}
+--| label: sql-preview-attach-peak-birth-count-decades
+--| connection: con
 SELECT * FROM dogs_with_peak_decades LIMIT 6;
 ```
 
@@ -398,12 +438,14 @@ baby_names_best_rank_decade_lists |>
 
 ```{python}
 #| label: py-collect-best-rank-decades
+#| results: asis
 baby_names_best_rank_decade_lists = (
     baby_names_best_rank_decade.sort_values(["name", "decade"])
     .groupby("name", as_index=False).agg(best_rank_decades=("decade", list))
 )
 
-baby_names_best_rank_decade_lists.head(6)
+from translations.python.display_tables import show_table
+show_table(baby_names_best_rank_decade_lists.head(6))
 ```
 
 ###### SQL
@@ -413,7 +455,11 @@ baby_names_best_rank_decade_lists.head(6)
 --| connection: con
 CREATE OR REPLACE TABLE baby_names_best_rank_decade_lists AS
 SELECT name, list(decade ORDER BY decade) AS best_rank_decades FROM baby_names_best_rank_decade GROUP BY name;
+```
 
+```{sql}
+--| label: sql-preview-collect-best-rank-decades
+--| connection: con
 SELECT * FROM baby_names_best_rank_decade_lists LIMIT 6;
 ```
 
@@ -451,9 +497,11 @@ dogs_with_ranked_decades |>
 
 ```{python}
 #| label: py-attach-best-rank-decades
+#| results: asis
 dogs_with_ranked_decades = dogs_with_peak_decades.merge(baby_names_best_rank_decade_lists, on="name", how="left", validate="many_to_one")
 
-dogs_with_ranked_decades.head(6)
+from translations.python.display_tables import show_table
+show_table(dogs_with_ranked_decades.head(6))
 ```
 
 ###### SQL
@@ -463,7 +511,11 @@ dogs_with_ranked_decades.head(6)
 --| connection: con
 CREATE OR REPLACE TABLE dogs_with_ranked_decades AS
 SELECT * FROM dogs_with_peak_decades LEFT JOIN baby_names_best_rank_decade_lists USING (name);
+```
 
+```{sql}
+--| label: sql-preview-attach-best-rank-decades
+--| connection: con
 SELECT * FROM dogs_with_ranked_decades LIMIT 6;
 ```
 
@@ -499,15 +551,19 @@ baby_names_average_birth_year |>
 
 ```{python}
 #| label: py-name-average-baby-year-for-matching
+#| results: asis
 baby_name_average_year_reference = baby_names_average_birth_year.rename(columns={"average_birth_year": "average_baby_birth_year"})
 
-baby_name_average_year_reference.head(6)
+from translations.python.display_tables import show_table
+show_table(baby_name_average_year_reference.head(6))
 ```
 
 ###### SQL
 
+
+
 ```{sql}
---| label: sql-name-average-baby-year-for-matching
+--| label: sql-preview-name-average-baby-year-for-matching
 --| connection: con
 SELECT * FROM baby_names_average_birth_year LIMIT 6;
 ```
@@ -545,9 +601,11 @@ dogs_with_baby_name_measures |>
 
 ```{python}
 #| label: py-finish-dog-baby-name-measures
+#| results: asis
 dogs_with_baby_name_measures = dogs_with_ranked_decades.merge(baby_name_average_year_reference, on="name", how="left", validate="many_to_one")
 
-dogs_with_baby_name_measures.head(6)
+from translations.python.display_tables import show_table
+show_table(dogs_with_baby_name_measures.head(6))
 ```
 
 ###### SQL
@@ -558,7 +616,11 @@ dogs_with_baby_name_measures.head(6)
 CREATE OR REPLACE TABLE dogs_with_baby_name_measures AS
 SELECT dogs.*, reference.average_birth_year AS average_baby_birth_year
 FROM dogs_with_ranked_decades dogs LEFT JOIN baby_names_average_birth_year reference USING (name);
+```
 
+```{sql}
+--| label: sql-preview-finish-dog-baby-name-measures
+--| connection: con
 SELECT * FROM dogs_with_baby_name_measures LIMIT 6;
 ```
 
@@ -569,6 +631,108 @@ In the matching query, these steps attach or prepare the named reference while p
 ```powerquery
     AverageLookup = Table.NestedJoin(WithRanks, "name", baby_names_average_birth_year, "name", "Average", JoinKind.LeftOuter),
     Prepared = Table.ExpandTableColumn(AverageLookup, "Average", {"average_birth_year"}, {"average_baby_birth_year"})
+```
+
+```{=html}
+<div class="framework-table">
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>source_row_id</th>
+      <th>name</th>
+      <th>sex</th>
+      <th>birth_year</th>
+      <th>breed</th>
+      <th>zipcode</th>
+      <th>name_appears_in_ssa</th>
+      <th>top100_decades</th>
+      <th>peak_birth_count_decades</th>
+      <th>best_rank_decades</th>
+      <th>average_baby_birth_year</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>262</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2015</td>
+      <td>American Pit Bull Terrier/Pit Bull</td>
+      <td>11234</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+    </tr>
+    <tr>
+      <td>777</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2011</td>
+      <td>American Pit Bull Mix / Pit Bull Mix</td>
+      <td>11360</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+    </tr>
+    <tr>
+      <td>246</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2018</td>
+      <td>Goldendoodle</td>
+      <td>11218</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+    </tr>
+    <tr>
+      <td>1926</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2018</td>
+      <td>Labrador Retriever</td>
+      <td>11428</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+    </tr>
+    <tr>
+      <td>1671</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2018</td>
+      <td>Greater Swiss Mountain Dog</td>
+      <td>11373</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+    </tr>
+    <tr>
+      <td>1102</td>
+      <td>BRUNO</td>
+      <td>M</td>
+      <td>2017</td>
+      <td>Akita</td>
+      <td>11694</td>
+      <td>True</td>
+      <td>None</td>
+      <td>[2010]</td>
+      <td>[1910]</td>
+      <td>1966.522881</td>
+    </tr>
+  </tbody>
+</table><p>Saved native Excel result: <code>dogs_with_baby_name_measures</code>. Showing 6 of 96,810 rows.</p></div>
+
 ```
 
 :::
