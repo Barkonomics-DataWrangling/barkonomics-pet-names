@@ -1,0 +1,652 @@
+### Prepare dog names
+{{< include dog-names.qmd >}}
+
+### Prepare baby names
+{{< include baby-names.qmd >}}
+
+### Match dogs to baby-name references
+
+#### Mark names recorded in the baby-name reference
+The distinct-name reference has one row per formatted name found in the selected SSA records. Mark those reference names TRUE before looking them up for each dog. This means the name appears somewhere in the published 1880–2019 records; it does not require a top-100 ranking.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: mark-recorded-baby-names
+all_distinct_baby_names |>
+  mutate(name_appears_in_ssa = TRUE) ->
+  baby_name_recognition_reference
+
+baby_name_recognition_reference |>
+  preview()
+```
+
+###### Python
+
+```{python}
+#| label: py-mark-recorded-baby-names
+#| results: asis
+baby_name_recognition_reference = all_distinct_baby_names.assign(name_appears_in_ssa=True)
+
+from translations.python.display_tables import show_table
+show_table(baby_name_recognition_reference.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-mark-recorded-baby-names
+--| connection: con
+-- Run after the dog and baby preparation SQL files in the same connection.
+CREATE OR REPLACE TABLE baby_name_recognition_reference AS
+SELECT name, true AS name_appears_in_ssa FROM all_distinct_baby_names;
+```
+
+```{sql}
+--| label: sql-preview-mark-recorded-baby-names
+--| connection: con
+SELECT * FROM baby_name_recognition_reference LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps attach or prepare the named reference while preserving the dog rows.
+
+```powerquery
+    Recognition = Table.AddColumn(all_distinct_baby_names, "name_appears_in_ssa", each true, type logical),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Look up each dog's name
+Join on the formatted name. A left join keeps every prepared dog, including dogs whose names do not appear in the reference. Because the reference has one row per name, this lookup does not multiply dog rows. Dog sex and birth year are not join keys: the reference covers both baby sex categories and the whole selected period.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: look-up-dog-name-recognition
+dogs_prepared |>
+  left_join(baby_name_recognition_reference, by = "name") ->
+  dogs_with_name_lookup
+```
+
+###### Python
+
+```{python}
+#| label: py-look-up-dog-name-recognition
+#| results: asis
+dogs_with_name_lookup = dogs_prepared.merge(baby_name_recognition_reference, on="name", how="left", validate="many_to_one")
+
+from translations.python.display_tables import show_table
+show_table(dogs_with_name_lookup.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-look-up-dog-name-recognition
+--| connection: con
+CREATE OR REPLACE TABLE dogs_with_name_recognition AS
+SELECT dogs.*, coalesce(reference.name_appears_in_ssa, false) AS name_appears_in_ssa
+FROM dogs_prepared dogs LEFT JOIN baby_name_recognition_reference reference USING (name);
+```
+
+```{sql}
+--| label: sql-preview-look-up-dog-name-recognition
+--| connection: con
+SELECT * FROM dogs_with_name_recognition LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps attach or prepare the named reference while preserving the dog rows.
+
+```powerquery
+    NameLookup = Table.NestedJoin(dogs_prepared, "name", Recognition, "name", "Recognition", JoinKind.LeftOuter),
+    WithRecognition = Table.ExpandTableColumn(NameLookup, "Recognition", {"name_appears_in_ssa"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Mark names with no reference match
+An unmatched dog has a missing lookup result. `replace_na()` changes those missing answers to FALSE, leaving the matched TRUE answers alone. It comes from tidyr, loaded with tidyverse. FALSE means absent from our selected published records, not proof that nobody has received the name.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: mark-unmatched-dog-names
+dogs_with_name_lookup |>
+  mutate(name_appears_in_ssa = replace_na(name_appears_in_ssa, FALSE)) ->
+  dogs_with_name_recognition
+
+# Show three examples of each result, where available.
+dogs_with_name_recognition |>
+  select(source_row_id, name, name_appears_in_ssa) |>
+  group_by(name_appears_in_ssa) |>
+  slice_head(n = 3) |>
+  ungroup()
+```
+
+###### Python
+
+```{python}
+#| label: py-mark-unmatched-dog-names
+#| results: asis
+dogs_with_name_recognition = dogs_with_name_lookup.assign(name_appears_in_ssa=dogs_with_name_lookup["name_appears_in_ssa"].eq(True))
+
+from translations.python.display_tables import show_table
+show_table(dogs_with_name_recognition.head(6))
+```
+
+###### SQL
+
+
+
+```{sql}
+--| label: sql-preview-mark-unmatched-dog-names
+--| connection: con
+SELECT * FROM dogs_with_name_recognition LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps attach or prepare the named reference while preserving the dog rows.
+
+```powerquery
+    Recognized = Table.ReplaceValue(WithRecognition, null, false, Replacer.ReplaceValue, {"name_appears_in_ssa"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Collect each name's top-100 decades
+The reference currently has one row per name and qualifying decade. Sort the decades, group by name, and use `list(decade)` to collect each name's decades into one cell. This produces one lookup row per name so attaching it will not repeat dog rows. The values inside the cell remain numbers, not comma-separated text.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: collect-top100-decades
+baby_names_top100_by_decade_prepared |>
+  arrange(name, decade) |>
+  group_by(name) |>
+  summarise(top100_decades = list(decade)) |>
+  ungroup() ->
+  baby_names_top100_decade_lists
+
+baby_names_top100_decade_lists |>
+  preview()
+```
+
+###### Python
+
+```{python}
+#| label: py-collect-top100-decades
+#| results: asis
+baby_names_top100_decade_lists = (
+    baby_names_top100_by_decade_prepared.sort_values(["name", "decade"])
+    .groupby("name", as_index=False).agg(top100_decades=("decade", list))
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_top100_decade_lists.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-collect-top100-decades
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_top100_decade_lists AS
+SELECT name, list(decade ORDER BY decade) AS top100_decades FROM baby_names_top100_by_decade_prepared GROUP BY name;
+```
+
+```{sql}
+--| label: sql-preview-collect-top100-decades
+--| connection: con
+SELECT * FROM baby_names_top100_decade_lists LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps collect every matching decade into a sorted list.
+
+```powerquery
+    Top100Lists = Table.Group(baby_names_top100_by_decade_prepared, {"name"}, {{"top100_decades", each List.Sort([decade]), type list}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Attach the top-100 decades to dogs
+Keep every dog with a left join on name. An unmatched list-cell is NULL, meaning there are no qualifying decades in this reference. A name can appear in SSA while never entering a top-100 list; name recognition and top-100 membership answer different questions.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: attach-top100-decades
+dogs_with_name_recognition |>
+  left_join(baby_names_top100_decade_lists, by = "name") ->
+  dogs_with_top100_decades
+
+dogs_with_top100_decades |>
+  select(source_row_id, name, name_appears_in_ssa, top100_decades) |>
+  preview()
+```
+
+###### Python
+
+```{python}
+#| label: py-attach-top100-decades
+#| results: asis
+dogs_with_top100_decades = dogs_with_name_recognition.merge(baby_names_top100_decade_lists, on="name", how="left", validate="many_to_one")
+
+from translations.python.display_tables import show_table
+show_table(dogs_with_top100_decades.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-attach-top100-decades
+--| connection: con
+CREATE OR REPLACE TABLE dogs_with_top100_decades AS
+SELECT * FROM dogs_with_name_recognition LEFT JOIN baby_names_top100_decade_lists USING (name);
+```
+
+```{sql}
+--| label: sql-preview-attach-top100-decades
+--| connection: con
+SELECT * FROM dogs_with_top100_decades LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps attach or prepare the named reference while preserving the dog rows.
+
+```powerquery
+    Top100Lookup = Table.NestedJoin(Recognized, "name", Top100Lists, "name", "Top100", JoinKind.LeftOuter),
+    WithTop100 = Table.ExpandTableColumn(Top100Lookup, "Top100", {"top100_decades"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Collect each name's peak birth-count decades
+The peak reference retains all tied maxima. Collect those decades into a list so every tied peak remains available without creating extra dog rows. Birth counts remain available in the original baby-name reference.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: collect-peak-birth-count-decades
+baby_names_peak_birth_count_decade |>
+  arrange(name, peak_birth_count_decade) |>
+  group_by(name) |>
+  summarise(peak_birth_count_decades = list(peak_birth_count_decade)) |>
+  ungroup() ->
+  baby_names_peak_decade_lists
+
+baby_names_peak_decade_lists |>
+  preview()
+```
+
+###### Python
+
+```{python}
+#| label: py-collect-peak-birth-count-decades
+#| results: asis
+baby_names_peak_decade_lists = (
+    baby_names_peak_birth_count_decade.sort_values(["name", "peak_birth_count_decade"])
+    .groupby("name", as_index=False).agg(peak_birth_count_decades=("peak_birth_count_decade", list))
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_peak_decade_lists.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-collect-peak-birth-count-decades
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_peak_decade_lists AS
+SELECT name, list(peak_birth_count_decade ORDER BY peak_birth_count_decade) AS peak_birth_count_decades
+FROM baby_names_peak_birth_count_decade GROUP BY name;
+```
+
+```{sql}
+--| label: sql-preview-collect-peak-birth-count-decades
+--| connection: con
+SELECT * FROM baby_names_peak_decade_lists LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps collect every matching decade into a sorted list.
+
+```powerquery
+    PeakLists = Table.Group(baby_names_peak_birth_count_decade, {"name"}, {{"peak_birth_count_decades", each List.Sort([peak_birth_count_decade]), type list}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Attach the peak birth-count decades
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: attach-peak-birth-count-decades
+dogs_with_top100_decades |>
+  left_join(baby_names_peak_decade_lists, by = "name") ->
+  dogs_with_peak_decades
+
+dogs_with_peak_decades |>
+  select(source_row_id, name, peak_birth_count_decades) |>
+  preview()
+```
+
+###### Python
+
+```{python}
+#| label: py-attach-peak-birth-count-decades
+#| results: asis
+dogs_with_peak_decades = dogs_with_top100_decades.merge(baby_names_peak_decade_lists, on="name", how="left", validate="many_to_one")
+
+from translations.python.display_tables import show_table
+show_table(dogs_with_peak_decades.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-attach-peak-birth-count-decades
+--| connection: con
+CREATE OR REPLACE TABLE dogs_with_peak_decades AS
+SELECT * FROM dogs_with_top100_decades LEFT JOIN baby_names_peak_decade_lists USING (name);
+```
+
+```{sql}
+--| label: sql-preview-attach-peak-birth-count-decades
+--| connection: con
+SELECT * FROM dogs_with_peak_decades LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps attach or prepare the named reference while preserving the dog rows.
+
+```powerquery
+    PeakLookup = Table.NestedJoin(WithTop100, "name", PeakLists, "name", "Peaks", JoinKind.LeftOuter),
+    WithPeaks = Table.ExpandTableColumn(PeakLookup, "Peaks", {"peak_birth_count_decades"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Collect each name's highest-ranked decades
+Collect every decade sharing the name's highest rank (smallest rank number). This is distinct from the peak birth-count measure: ranking compares the name with other names within each decade.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: collect-best-rank-decades
+baby_names_best_rank_decade |>
+  arrange(name, decade) |>
+  group_by(name) |>
+  summarise(best_rank_decades = list(decade)) |>
+  ungroup() ->
+  baby_names_best_rank_decade_lists
+
+baby_names_best_rank_decade_lists |>
+  preview()
+```
+
+###### Python
+
+```{python}
+#| label: py-collect-best-rank-decades
+#| results: asis
+baby_names_best_rank_decade_lists = (
+    baby_names_best_rank_decade.sort_values(["name", "decade"])
+    .groupby("name", as_index=False).agg(best_rank_decades=("decade", list))
+)
+
+from translations.python.display_tables import show_table
+show_table(baby_names_best_rank_decade_lists.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-collect-best-rank-decades
+--| connection: con
+CREATE OR REPLACE TABLE baby_names_best_rank_decade_lists AS
+SELECT name, list(decade ORDER BY decade) AS best_rank_decades FROM baby_names_best_rank_decade GROUP BY name;
+```
+
+```{sql}
+--| label: sql-preview-collect-best-rank-decades
+--| connection: con
+SELECT * FROM baby_names_best_rank_decade_lists LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps collect every matching decade into a sorted list.
+
+```powerquery
+    RankLists = Table.Group(baby_names_best_rank_decade, {"name"}, {{"best_rank_decades", each List.Sort([decade]), type list}}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Attach the highest-ranked decades
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: attach-best-rank-decades
+dogs_with_peak_decades |>
+  left_join(baby_names_best_rank_decade_lists, by = "name") ->
+  dogs_with_ranked_decades
+
+dogs_with_ranked_decades |>
+  select(source_row_id, name, best_rank_decades) |>
+  preview()
+```
+
+###### Python
+
+```{python}
+#| label: py-attach-best-rank-decades
+#| results: asis
+dogs_with_ranked_decades = dogs_with_peak_decades.merge(baby_names_best_rank_decade_lists, on="name", how="left", validate="many_to_one")
+
+from translations.python.display_tables import show_table
+show_table(dogs_with_ranked_decades.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-attach-best-rank-decades
+--| connection: con
+CREATE OR REPLACE TABLE dogs_with_ranked_decades AS
+SELECT * FROM dogs_with_peak_decades LEFT JOIN baby_names_best_rank_decade_lists USING (name);
+```
+
+```{sql}
+--| label: sql-preview-attach-best-rank-decades
+--| connection: con
+SELECT * FROM dogs_with_ranked_decades LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps attach or prepare the named reference while preserving the dog rows.
+
+```powerquery
+    RankLookup = Table.NestedJoin(WithPeaks, "name", RankLists, "name", "Ranks", JoinKind.LeftOuter),
+    WithRanks = Table.ExpandTableColumn(RankLookup, "Ranks", {"best_rank_decades"}),
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+#### Attach the weighted average baby birth year
+The average-year reference already has one row per name. Rename its value to `average_baby_birth_year` in this lookup to distinguish it from the dog's own `birth_year`.
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: name-average-baby-year-for-matching
+baby_names_average_birth_year |>
+  rename(average_baby_birth_year = average_birth_year) ->
+  baby_name_average_year_reference
+```
+
+###### Python
+
+```{python}
+#| label: py-name-average-baby-year-for-matching
+#| results: asis
+baby_name_average_year_reference = baby_names_average_birth_year.rename(columns={"average_birth_year": "average_baby_birth_year"})
+
+from translations.python.display_tables import show_table
+show_table(baby_name_average_year_reference.head(6))
+```
+
+###### SQL
+
+
+
+```{sql}
+--| label: sql-preview-name-average-baby-year-for-matching
+--| connection: con
+SELECT * FROM baby_names_average_birth_year LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps attach or prepare the named reference while preserving the dog rows.
+
+```powerquery
+    AverageLookup = Table.NestedJoin(WithRanks, "name", baby_names_average_birth_year, "name", "Average", JoinKind.LeftOuter),
+    Prepared = Table.ExpandTableColumn(AverageLookup, "Average", {"average_birth_year"}, {"average_baby_birth_year"})
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+<!-- framework-tabs:start -->
+
+::: {.panel-tabset group="framework"}
+
+###### R
+
+```{r}
+#| label: finish-dog-baby-name-measures
+dogs_with_ranked_decades |>
+  left_join(baby_name_average_year_reference, by = "name") ->
+  dogs_with_baby_name_measures
+
+dogs_with_baby_name_measures |>
+  preview()
+```
+
+###### Python
+
+```{python}
+#| label: py-finish-dog-baby-name-measures
+#| results: asis
+dogs_with_baby_name_measures = dogs_with_ranked_decades.merge(baby_name_average_year_reference, on="name", how="left", validate="many_to_one")
+
+from translations.python.display_tables import show_table
+show_table(dogs_with_baby_name_measures.head(6))
+```
+
+###### SQL
+
+```{sql}
+--| label: sql-finish-dog-baby-name-measures
+--| connection: con
+CREATE OR REPLACE TABLE dogs_with_baby_name_measures AS
+SELECT dogs.*, reference.average_birth_year AS average_baby_birth_year
+FROM dogs_with_ranked_decades dogs LEFT JOIN baby_names_average_birth_year reference USING (name);
+```
+
+```{sql}
+--| label: sql-preview-finish-dog-baby-name-measures
+--| connection: con
+SELECT * FROM dogs_with_baby_name_measures LIMIT 6;
+```
+
+###### Excel
+
+In the matching query, these steps attach or prepare the named reference while preserving the dog rows.
+
+```powerquery
+    AverageLookup = Table.NestedJoin(WithRanks, "name", baby_names_average_birth_year, "name", "Average", JoinKind.LeftOuter),
+    Prepared = Table.ExpandTableColumn(AverageLookup, "Average", {"average_birth_year"}, {"average_baby_birth_year"})
+```
+
+:::
+
+<!-- framework-tabs:end -->
+
+This is the finished dog–baby table for the final analysis: one row per estimated dog, with the original dog fields, name recognition, three decade lists and weighted average baby birth year. Names absent from the selected SSA records have FALSE recognition, NULL decade lists and an NA average year. NULL lists contain no matches; NA means no average could be supplied. Neither means zero. Income is attached later in the shared final analysis.
+
+#### Inspect the contents of a decade list
+For display only, expand the top-100 lists of three matched dogs. `unnest()` repeats the dog's identifiers beside each matching decade. The saved final table remains one row per dog. When analyzing shares later, use the full dog population for denominators rather than just these matching rows; unnesting empty lists normally drops those rows.
+```{r}
+#| label: inspect-matched-decade-values
+#| echo: false
+dogs_with_baby_name_measures |>
+  filter(name %in% baby_names_top100_decade_lists$name) |>
+  slice_head(n = 3) |>
+  select(source_row_id, name, top100_decades) |>
+  unnest(top100_decades)
+```
