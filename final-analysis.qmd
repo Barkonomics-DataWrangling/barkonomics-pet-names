@@ -1945,6 +1945,19 @@ We translated those judgments into a chronological procedure: sort licenses with
 The resulting procedure retains source correspondence and uses the earliest observed license to supply each estimated dog's fields. Comparing alternative rule sets helped us see which results depended on the consolidation choices. The accomplishment is an inspectable, reproducible way to work with uncertain records. Further investigation of how issuing locations record renewals and corrections could strengthen those rules.
 
 # Learning new tools
+## Shweta
+Going into this project, I thought the analysis would be the hard part. It turned out that most of my learning happened before it, in getting data out of its original format and into a shape we could join. Several of the tools I needed were ones we had not covered in class, so I had to teach them to myself.
+
+The Census API was the first. I expected a spreadsheet, but after requesting an API key and reading the Census documentation for table B19013, I found the income data arrives as JSON, a grid of text with the column names in the first row. The hard part was that nothing about the file told me what one row meant. What helped was looking at the first few rows by hand before writing any code. Working through it, I finally understood the difference between a format problem and a schema problem from the first week of the course.
+
+The ZIP-to-income lookup taught me not to trust my assumptions. I had assumed a ZIP code was a neighborhood. The HRSA crosswalk documentation showed me that the Census uses its own areas, and that some ZIPs, like post-office boxes, have no area at all. Reading the Census guidance on margins of error, I learned that every estimate carries uncertainty and that a number is only as useful as its precision.
+
+I also learned to check data before believing it. My audit script turned up ZIPs that had lost a leading zero and "names" like "MR." and "A" that were really placeholders. Now I test my tables before I join them.
+
+Writing the same steps in R, Python, SQL and Excel changed how I see the course. For the parts that were new to me, like reading Excel and JSON files in each tool, DuckDB inside R and Quarto's tabs and self-contained HTML, I relied on each tool's documentation and on small test files. The hardest part was that the same idea is written differently in every tool. What helped was solving each step in R first and then translating it. Each tool looked different, yet I kept recognizing the same ideas: joins, grouping, going wider and longer. When all of them gave the same answer, I trusted our work more.
+
+I used Claude to explain unfamiliar functions and check my code. I learned to question its suggestions and stay with what we had covered in class. Working with Aslan through GitHub branches and pull requests was new to me too, and reviewing each other's changes made me more careful with my own.
+
 ## Aslan
 I learned to use LLM agents and GitHub as part of an iterative data-wrangling workflow. Agents helped me inspect candidate matches and surface edge cases, while GitHub helped keep the preparation contributions, proposed changes and shared analysis available for separate review.
 
@@ -1953,7 +1966,6 @@ The consolidation challenge above taught me that I had to direct the reasoning r
 Some of the code became too complicated for me to comfortably explain. I used the agent to break it into smaller operations, display intermediate tables and visualize actual license periods and group assignments. Those visualizations helped me understand that deciding which records to connect and collecting already accepted connections into groups are different operations. Making the code readable enough to explain was part of learning the tools, not just a final presentation step.
 
 If I pursued this as a research project, I would want to investigate the data-gathering practices at the issuing locations. Better information about how renewals and corrections are recorded could improve the consolidation decisions beyond what an agent or the available fields alone can establish.
-<!-- Shweta's own learning account is pending; tracked in the shared-analysis spike. -->
 
 
 # AI assistance disclosure
