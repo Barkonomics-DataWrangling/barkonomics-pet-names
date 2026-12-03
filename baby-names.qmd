@@ -3,12 +3,14 @@ Which names were popular in each generation? We use published U.S. birth counts 
 #### Packages and helpers
 ```{r}
 #| label: baby-preparation-setup
+#| echo: false
 library(tidyverse)
 source("helpers.R")
 ```
 
 ```{r}
 #| label: baby-translation-sql-setup
+#| echo: false
 #| include: false
 source("translations/sql/setup.R")
 ```
@@ -133,6 +135,8 @@ SELECT * FROM ssa_raw ORDER BY source_file, births DESC LIMIT 6;
 ###### Excel
 
 Power Query reads each headerless CSV and expands its rows. Keep the annual table in the query engine: 1,990,503 rows exceed Excel's worksheet limit. The named steps below also extract the year, add the decade and format names; those operations correspond to the following walkthrough sections.
+
+![Expand the annual file contents into name, sex and births columns. The year remains attached to every row; the preview here starts with the 2000 file.](translations/excel/images/pq-baby-expand.png)
 
 ```powerquery
 // Parameter SourceFolder points to this checkout's data/raw/ssa folder.
@@ -532,6 +536,8 @@ SELECT * FROM baby_names_rank_by_decade_prepared WHERE rank <= 5 ORDER BY decade
 
 Group each decade into an All Rows table, sort inside it by births descending and name ascending, then add an index starting at one. This resets the rank for every decade. Per-group indexing is an M extension to the ordinary Group By interface; the full query makes that operation explicit.
 
+![The decade ranking result: names are ordered by total births within each decade. JACOB has rank 1 in the 2000s. The code below shows the grouping and tie handling.](translations/excel/images/pq-baby-ranking.png)
+
 ```powerquery
 let
     DecadeCounts = Table.Group(baby_names_yearly_prepared, {"name", "decade"}, {{"births", each List.Sum([births]), Int64.Type}}),
@@ -713,6 +719,7 @@ in
 Use ALICE and OLIVER as consistent examples in all four charts. The gray line shows each name's recorded births; blue circles mark decades selected by the top-100 rule. A decade can qualify even when it is far from that name's own peak. Each panel has its own birth-count scale so both histories are readable; compare timing rather than line heights between names.
 ```{r}
 #| label: visualize-top100-name-decades
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
 name_measure_examples <- c("ALICE", "OLIVER")
@@ -868,6 +875,7 @@ in
 Keep the same birth-count curves, but now highlight the selected maximum rather than top-100 membership. Orange diamonds show every tied peak if there is more than one.
 ```{r}
 #| label: visualize-peak-count-name-decades
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
 baby_names_peak_birth_count_decade |>
@@ -1015,6 +1023,7 @@ in
 This chart changes the vertical axis to rank: smaller numbers indicate a higher rank and appear higher on the chart. Green squares mark the name's highest position against other names, retaining ties. The dashed line marks rank 100. The highest rank does not necessarily occur at the name's largest birth count.
 ```{r}
 #| label: visualize-best-rank-name-decades
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
 baby_names_best_rank_decade |>
@@ -1042,6 +1051,7 @@ The overall number of births represented in the files changes over time. A large
 First total the published birth counts across every name and both sex categories for each year.
 ```{r}
 #| label: total-recorded-births-by-year
+#| echo: false
 baby_names_yearly_prepared |>
   group_by(year) |>
   summarise(recorded_births_in_year = sum(births)) |>
@@ -1055,6 +1065,7 @@ recorded_birth_totals_by_year |>
 For the two example names, combine the sex categories within each year. These same annual name counts also supply the average-year illustrations below.
 ```{r}
 #| label: prepare-example-annual-name-counts
+#| echo: false
 baby_names_yearly_prepared |>
   filter(name %in% name_measure_examples) |>
   group_by(name, year) |>
@@ -1069,6 +1080,7 @@ example_name_years |>
 Attach the year's total to each example name's count. The left join matches by year; there is one denominator row per year. Dividing the name count by that total gives its share. These shares are for explaining the measures, not a new column in the dog table or a replacement for the decade ranks.
 ```{r}
 #| label: calculate-example-name-shares
+#| echo: false
 example_name_years |>
   left_join(recorded_birth_totals_by_year, by = "year") |>
   mutate(share_of_recorded_births = births / recorded_births_in_year) ->
@@ -1080,6 +1092,7 @@ example_name_birth_shares |>
 
 ```{r}
 #| label: build-name-share-plot
+#| echo: false
 example_name_birth_shares |>
   ggplot(aes(x = year, y = share_of_recorded_births)) +
   geom_line(color = "#007F5F", linewidth = 0.7) +
@@ -1093,9 +1106,9 @@ example_name_birth_shares |>
 
 ```{r}
 #| label: show-name-shares
+#| echo: false
 #| fig-width: 5
 #| fig-height: 6
-#| echo: false
 example_name_birth_shares_plot
 ```
 
@@ -1327,6 +1340,7 @@ in
 The gray area shows the name’s annual birth count on the left axis. The blue line shows all recorded SSA births on the blue right axis, repeated in both name panels. Both counts combine the sex categories. For display only, total births are divided by 300; the right axis multiplies those positions back by 300. This same conversion and fixed limits apply throughout the comparison. Line crossings do not mean equal counts. The share chart above shows the actual name-to-total proportion. The purple dashed line marks the weighted average year, with its value rounded only for the display. It summarizes the whole selected history rather than choosing a peak; it can sit in a quieter period between waves of popularity. The horizontal axis here is an individual year, not a decade label.
 ```{r}
 #| label: visualize-average-name-year
+#| echo: false
 #| fig-width: 10
 #| fig-height: 4
 # One fixed display conversion for both names and both average charts.
@@ -1375,6 +1389,7 @@ average_birth_year_plot
 For this explanatory comparison only, give each distinct recorded year equal weight. Annual counts have already been combined across sex, so a year is counted once. This ignores how many babies received the name that year. The weighted panel uses those counts. Read across each name: both panels show the same annual birth-count curve with matching axes, but the average markers differ. Years with more births contribute more to the weighted average; every recorded year contributes equally to the unweighted average. If a name appears in all 140 years, its unweighted mean is simply the midpoint of 1880–2019, regardless of its popularity pattern. This unweighted measure is not added to the dog table.
 ```{r}
 #| label: build-unweighted-name-year-comparison
+#| echo: false
 example_name_years |>
   group_by(name) |>
   summarise(unweighted_average_year = mean(year)) |>
@@ -1412,10 +1427,10 @@ example_name_years |>
 
 ```{r}
 #| label: compare-average-name-years
+#| echo: false
 #| layout-ncol: 2
 #| fig-width: 7
 #| fig-height: 6
-#| echo: false
 unweighted_birth_year_plot +
   facet_wrap(~name, ncol = 1)
 average_birth_year_plot +
@@ -1426,10 +1441,10 @@ average_birth_year_plot +
 These are the same four charts shown beside the calculations, reused without recalculating the references. Read them as four different questions: when was the name in the top 100; when did it have the most births; when did it rank highest; and where is the weighted center of its recorded birth years? The first two use decade birth counts, the third uses rank, and the fourth uses annual birth counts. The heights are not interchangeable across these measures. These examples explain the measures; they are not evidence of an income relationship.
 ```{r}
 #| label: compare-name-measure-plots
+#| echo: false
 #| layout-ncol: 2
 #| fig-width: 10
 #| fig-height: 4
-#| echo: false
 top100_decades_plot
 peak_count_decades_plot
 best_rank_decades_plot

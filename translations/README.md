@@ -23,16 +23,16 @@ The R runner executes the actual preparation chunks in `baby-names.qmd`, excludi
 On December 2, Python and DuckDB passed all seven comparisons: 1,990,503 annual rows; 328,552 ranked name/decade rows; 1,400 top-100 pairs; 99,538 distinct names; 103,069 peak-count pairs; 99,595 highest-rank pairs; and 99,538 weighted averages. This does not verify Excel or the later dog/income stages.
 
 ## Dog preparation
-`python/dog_names.py` and `sql/dog_names.sql` independently read the saved dog CSV. They apply the same missing-name and age exclusions, formatting, exact-copy removal, term-revision priority, same-ZIP competition checks, cross-ZIP competition checks, grouping and earliest-record selection as R.
+`python/dog_names.py` and `sql/dog_names.sql` independently read the saved dog CSV. They apply the same cleaning, exact-repeat removal, consecutive-license date rules, Fill Down grouping and earliest-record selection as R.
 
-Python repeats visible merge/update steps until group numbers stop changing. SQL uses a recursive query: start with licenses that receive no assignment, then repeatedly join their assigned successors to pass along the root group number. This is an extension beyond the introductory SQL operations and needs explanation in the report. Neither operation decides which links qualify; matching decisions are complete before grouping.
+Python uses grouped shift and forward fill. SQL uses lag and last_value with IGNORE NULLS. Both compare consecutive licenses and carry the last new-group identifier forward without recursive matching.
 
 ```sh
 Rscript translations/validation/export_dog_reference.R /tmp/barkonomics-dog-parity
 python translations/validation/check_dog_names.py /tmp/barkonomics-dog-parity
 ```
 
-On December 2, both translations matched R's 96,810 prepared dogs, all 100,105 eligible source memberships, 99,312 distinct-license group assignments, 62 accepted term revisions, 2,323 same-ZIP candidates, 141 reviewed cross-ZIP candidates, 170 cross-ZIP priority decisions and 2,440 accepted continuation links. All record/decision comparisons are exact. The missing-name summary's counts match exactly; its proportions allow 1e-15 absolute tolerance for CSV floating-point serialization. Tests compare every row, not only these counts. The native Excel dog query has refreshed and been saved. Independent workbook readback matches all 96,810 prepared dogs and every output field exactly. All 100,105 source-license memberships also match R exactly. Intermediate link-decision verification remains outstanding.
+R, Python and SQL match exactly on 97,065 prepared dogs, all 100,105 source memberships and 99,312 distinct-license group assignments under the consecutive-license rule. Native Excel matches every prepared dog field and source membership. See the [saved verification results](validation/native-excel-verification.txt).
 
 ## Matching, income and analysis
 Run the complete Python workflow with `python translations/python/run_workflow.py`. Install `translations/requirements.txt` in an isolated environment first. The runner only executes the visible modules in dependency order; transformations remain in those files. It requires pandas 3, openpyxl for reading the source crosswalk, and statsmodels for the weighted regression.
@@ -79,7 +79,7 @@ python translations/validation/check_excel_workbook.py translations/excel/Barkon
 
 The native `baby_average_year` worksheet contains all 99,538 weighted average years; each name and value matches R within 1e-9 year. The lossless export also verifies every row of the other six baby references.
 
-The workbook is a verified calculation checkpoint. Its Read me sheet identifies verified outputs and local source-path requirements. The compressed export sheets preserve complete results for automated checking; they are not presentation worksheets. Collaborator review and final submission assembly remain separate tasks.
+The saved workbook uses the consecutive-license rule. Its Read me sheet identifies verified outputs and local source-path requirements. The compressed export sheets preserve complete results for automated checking; they are not presentation worksheets. Collaborator review and final submission assembly remain separate tasks.
 
 ## Verify combined native Excel outputs
 Refresh and save `dogs_prepared`, `zip_income` and `baby_verification_export` first. Then generate a query named `analysis_verification_export`:
@@ -94,7 +94,7 @@ Paste the generated text into a native blank query, refresh and save. This execu
 python translations/validation/check_excel_analysis_export.py translations/excel/Barkonomics-translations.xlsx /tmp/barkonomics-analysis-parity
 ```
 
-All 17 tables pass: 96,810 matched dogs and income-joined dogs; 41,061 ZIP lookup rows; 96,329 selected dogs; coverage and exclusion totals; recognition, decade and tie summaries; weighted name-year means and quartiles; 760 peak contributors; 180 area summaries, including three capped areas; and 177 fitted values. Keys, categories, counts and ordered decade lists match exactly. Calculated floating-point values and the slope allow 1e-8 absolute error. An absent M list and R's empty list both represent no decade matches. The slope is −2.758029243904 years per $50,000, matching the R fit.
+All 17 R/Python/SQL analysis tables pass after consecutive-license simplification: 97,065 dogs and 96,584 selected NYC dogs. The fitted slope is −2.755459125107 years per $50,000. All 17 native Excel tables also match R.
 
 The checker reads all exported pages, rejects missing/duplicate pages and mismatched schemas, and compares full rows rather than samples. The workbook preserves all 1,344 analysis export pages alongside the 2,726 baby-reference pages. To display an analysis output directly in Excel, use `python translations/excel/build_query.py OUTPUT.txt --scope all --result OUTPUT_NAME` and load that named result; the compressed sheets are verification artifacts.
 

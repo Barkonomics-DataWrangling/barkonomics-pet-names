@@ -25,8 +25,7 @@ if args.scope in {"dog", "income"}:
         result = "dogs_prepared" if args.result == "baby_checks" else args.result
         output_steps = {
             "dogs_prepared": "Prepared", "license_membership": "Membership",
-            "license_groups_table": "FinalGroups", "accepted_term_changes": "AcceptedRevisions",
-            "accepted_license_links": "AcceptedLinks",
+            "license_groups_table": "FinalGroups",
         }
         # Keep every named transformation visible in Excel's Applied Steps pane.
         expression = expression.rsplit("\nin\n", 1)[0] + "\nin\n    " + output_steps[result]

@@ -24,8 +24,8 @@ find_license_pairs(licenses_unique) ->
   license_pairs
 ```
 
-## Compare the license-term-change window
-The main preparation first combines likely term changes: the same name, sex, birth year, breed and ZIP, shared expiry month/day, a later expiry year, and issues within fourteen days. It retains the later license before applying the renewal rules. The table below changes only this first-stage window; the later rules stay at 30 days within a ZIP, seven days across ZIPs and five days for other possible corrections. Accepted same-ZIP connections take priority before cross-ZIP candidates are assessed. These are sensitivity choices, not confidence intervals. Fourteen days is the adopted setting.
+## Compare the legacy license-term-change window
+This historical comparison uses the earlier two-rule approach: a shared expiry month/day and later expiry year within the chosen window, followed by separate five-day expiry corrections and renewals. It is not the current preparation rule. The main notebook compares consecutive licenses, classifies each as an expiry change, renewal or new estimated dog, and fills group numbers down connected sequences. These legacy scenarios remain available for comparison; fourteen days in this table does not reproduce the current prepared population.
 
 ```{r}
 #| label: compare-license-term-change-windows

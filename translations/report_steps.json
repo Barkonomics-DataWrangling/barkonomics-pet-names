@@ -25,7 +25,13 @@
       "python_after": "ssa_raw.head(6)",
       "sql_after": "SELECT * FROM ssa_raw ORDER BY source_file, births DESC LIMIT 6;",
       "excel": "Power Query reads each headerless CSV and expands its rows. Keep the annual table in the query engine: 1,990,503 rows exceed Excel's worksheet limit. The named steps below also extract the year, add the decade and format names; those operations correspond to the following walkthrough sections.",
-      "excel_query": "baby_names_yearly_prepared"
+      "excel_query": "baby_names_yearly_prepared",
+      "excel_screenshots": [
+        {
+          "file": "pq-baby-expand.png",
+          "caption": "Expand the annual file contents into name, sex and births columns. The year remains attached to every row; the preview here starts with the 2000 file."
+        }
+      ]
     },
     "prepare-baby-name-years": {
       "module": "baby_names",
@@ -94,7 +100,13 @@
       "sql_after": "SELECT * FROM baby_names_rank_by_decade_prepared WHERE rank <= 5 ORDER BY decade, rank;",
       "excel": "Group each decade into an All Rows table, sort inside it by births descending and name ascending, then add an index starting at one. This resets the rank for every decade. Per-group indexing is an M extension to the ordinary Group By interface; the full query makes that operation explicit.",
       "excel_query": "baby_names_rank_by_decade_prepared",
-      "excel_preview": "baby_names_rank_by_decade_prepared"
+      "excel_preview": "baby_names_rank_by_decade_prepared",
+      "excel_screenshots": [
+        {
+          "file": "pq-baby-ranking.png",
+          "caption": "The decade ranking result: names are ordered by total births within each decade. JACOB has rank 1 in the 2000s. The code below shows the grouping and tie handling."
+        }
+      ]
     },
     "select-top-100-names": {
       "module": "baby_names",
@@ -333,415 +345,89 @@
     },
     "remove-repeated-license-records": {
       "module": "dog_names",
-      "python_lines": [
-        34,
-        36
+      "python": [
+        "identity_columns",
+        "license_columns",
+        "licenses_unique"
       ],
       "sql": [
         "licenses_numbered_copies",
         "licenses_unique"
       ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        13,
-        16
-      ],
-      "python_after": "licenses_unique"
+      "excel": "Remove duplicates using name, sex, birth year, breed, ZIP and both license dates. Keep the first source record."
     },
-    "prepare-license-pair-columns": {
+    "compare-consecutive-licenses": {
       "module": "dog_names",
-      "python_lines": [
-        37,
-        38
-      ],
-      "sql": [],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        17,
-        17
-      ],
-      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM licenses_unique;",
-      "python_after": "license_records_b"
-    },
-    "pair-matching-licenses": {
-      "module": "dog_names",
-      "python_lines": [
-        39,
-        39
-      ],
-      "sql": [],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        18,
-        20
-      ],
-      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM licenses_unique;",
-      "python_after": "license_pairs"
-    },
-    "order-license-pairs": {
-      "module": "dog_names",
-      "python_lines": [
-        40,
-        40
+      "python": [
+        "licenses_sorted",
+        "previous_licenses",
+        "consecutive_licenses"
       ],
       "sql": [
-        "license_pairs_in_date_order"
+        "consecutive_licenses"
       ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        21,
-        21
-      ],
-      "python_after": "license_pairs_in_date_order"
+      "excel": "Group matching characteristics. Within each group sort by issue date and source row, then shift the preceding record\u2019s columns down by one row. The complete Power Query appears below."
     },
-    "subtract-license-dates": {
+    "classify-consecutive-licenses": {
       "module": "dog_names",
-      "python_lines": [
-        41,
-        44
-      ],
-      "sql": [],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        22,
-        23
-      ],
-      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM licenses_unique;",
-      "python_after": "license_time_differences"
-    },
-    "express-license-gaps-in-days": {
-      "module": "dog_names",
-      "python_lines": [
-        45,
-        48
-      ],
+      "python": [],
       "sql": [
-        "license_date_gaps"
+        "license_date_gaps",
+        "license_connections"
       ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        22,
-        23
-      ],
-      "python_after": "license_date_gaps"
-    },
-    "find-likely-license-term-changes": {
-      "module": "dog_names",
+      "excel": "The expiry-change rule is checked first, then the renewal rule. A nonmatching record starts a new estimated dog.",
       "python_lines": [
-        51,
-        63
-      ],
+        46,
+        64
+      ]
+    },
+    "group-consecutive-licenses": {
+      "module": "dog_names",
+      "python": [],
       "sql": [
-        "possible_term_changes"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        24,
-        24
-      ],
-      "python_after": "possible_term_changes"
-    },
-    "keep-unambiguous-license-term-changes": {
-      "module": "dog_names",
-      "python_lines": [
-        64,
-        70
-      ],
-      "sql": [
-        "term_change_competition",
-        "accepted_term_changes"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        25,
-        28
-      ],
-      "python_after": "accepted_term_changes"
-    },
-    "use-replacement-licenses-for-renewals": {
-      "module": "dog_names",
-      "python_lines": [
-        71,
-        75
-      ],
-      "sql": [
-        "license_pairs_after_term_changes"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        29,
-        32
-      ],
-      "python_after": "license_pairs_after_term_changes"
-    },
-    "find-other-expiry-corrections": {
-      "module": "dog_names",
-      "python_lines": [
-        77,
-        82
-      ],
-      "sql": [
-        "possible_expiry_corrections"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        34,
-        34
-      ],
-      "python_after": "possible_expiry_corrections"
-    },
-    "find-same-zip-renewals": {
-      "module": "dog_names",
-      "python_lines": [
-        83,
-        85
-      ],
-      "sql": [
-        "possible_same_zip_renewals"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        33,
-        33
-      ],
-      "python_after": "possible_same_zip_renewals"
-    },
-    "combine-same-zip-candidates": {
-      "module": "dog_names",
-      "python_lines": [
-        86,
-        86
-      ],
-      "sql": [
-        "same_zip_candidates"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        35,
-        35
-      ],
-      "python_after": "same_zip_candidates"
-    },
-    "review-same-zip-competition": {
-      "module": "dog_names",
-      "python_lines": [
-        87,
-        91
-      ],
-      "sql": [
-        "same_zip_competition",
-        "same_zip_links",
-        "accepted_same_zip_links"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        36,
-        39
-      ],
-      "python_after": "accepted_same_zip_links"
-    },
-    "find-cross-zip-renewals": {
-      "module": "dog_names",
-      "python_lines": [
-        93,
-        97
-      ],
-      "sql": [
-        "possible_cross_zip_renewals"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        40,
-        40
-      ],
-      "python_after": "possible_cross_zip_renewals"
-    },
-    "prioritize-same-zip-connections": {
-      "module": "dog_names",
-      "python_lines": [
-        98,
-        102
-      ],
-      "sql": [
-        "cross_zip_priority_review",
-        "remaining_cross_zip_candidates"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        41,
-        43
-      ],
-      "python_after": "remaining_cross_zip_candidates"
-    },
-    "review-cross-zip-competition": {
-      "module": "dog_names",
-      "python_lines": [
-        103,
-        106
-      ],
-      "sql": [
-        "cross_zip_competition",
-        "cross_zip_links"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        44,
-        47
-      ],
-      "python_after": "cross_zip_links"
-    },
-    "collect-license-link-decisions": {
-      "module": "dog_names",
-      "python_lines": [
-        107,
-        109
-      ],
-      "sql": [
-        "accepted_license_links"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        48,
-        48
-      ],
-      "python_after": "accepted_license_links"
-    },
-    "record-license-group-assignments": {
-      "module": "dog_names",
-      "python_lines": [
-        112,
-        114
-      ],
-      "sql": [
-        "group_assignments"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        49,
-        51
-      ],
-      "python_after": "group_assignments"
-    },
-    "start-license-groups": {
-      "module": "dog_names",
-      "python_lines": [
-        115,
-        116
-      ],
-      "sql": [],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        52,
-        52
-      ],
-      "sql_after": "-- SQL combines this operation with the next named transformation.\nSELECT count(*) AS records FROM licenses_unique;",
-      "python_after": "license_groups_table"
-    },
-    "repeat-license-group-updates": {
-      "module": "dog_names",
-      "python_lines": [
-        117,
-        123
-      ],
-      "sql": [
+        "group_starts",
+        "licenses_grouped",
         "license_groups_table"
       ],
-      "excel": "`List.Generate` repeats the table joins until no group assignments change. This is an M extension beyond ordinary menu operations; it collects accepted connections and makes no new identity decisions.",
-      "excel_lines": [
-        "dog_names",
-        53,
-        64
-      ],
-      "python_after": "license_groups_table"
-    },
-    "attach-license-groups": {
-      "module": "dog_names",
+      "excel": "Sort by matching characteristics and issue date, shift the preceding values down, and start a new group at every identity boundary or failed date comparison. Fill Down carries group numbers through the continuing records.",
+      "python_after": "license_groups_table",
       "python_lines": [
-        125,
-        125
-      ],
-      "sql": [
-        "licenses_grouped"
-      ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
         65,
-        65
+        67
       ],
-      "python_after": "licenses_grouped"
+      "excel_query": "dog_names"
     },
     "estimate-individual-dogs": {
       "module": "dog_names",
-      "python_lines": [
-        126,
-        126
+      "python": [
+        "dogs_consolidated"
       ],
       "sql": [
         "licenses_in_group_order"
       ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        66,
-        66
-      ],
-      "python_after": "dogs_consolidated"
+      "excel": "Sort by issue date and keep the first row in each license group."
     },
     "record-license-membership": {
       "module": "dog_names",
-      "python_lines": [
-        127,
-        128
+      "python": [
+        "unique_license_groups",
+        "license_membership"
       ],
       "sql": [
         "license_membership"
       ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        68,
-        69
-      ],
-      "python_after": "license_membership",
-      "excel_preview": "license_membership"
+      "excel": "Merge the original eligible records with their group assignments using the full license fields, preserving exact repeated copies."
     },
     "select-dog-fields": {
       "module": "dog_names",
-      "python_lines": [
-        129,
-        129
+      "python": [
+        "dogs_prepared"
       ],
       "sql": [
         "dogs_prepared"
       ],
-      "excel": "In the `dog_names` Power Query, these applied steps perform this operation. The complete query is saved in `translations/excel/queries/dog_names.pq`.",
-      "excel_lines": [
-        "dog_names",
-        67,
-        67
-      ],
-      "python_after": "dogs_prepared",
-      "excel_preview": "dogs_prepared"
+      "excel": "Keep source row, name, sex, birth year, breed and ZIP.",
+      "python_after": "dogs_prepared"
     }
   },
   "dog-baby-matching.qmd": {
@@ -926,8 +612,7 @@
         "dogs_with_baby_name_measures",
         15,
         16
-      ],
-      "excel_preview": "dogs_with_baby_name_measures"
+      ]
     }
   },
   "income-areas.qmd": {
@@ -1100,7 +785,17 @@
         27
       ],
       "python_after": "zip_income",
-      "excel_preview": "zip_income"
+      "excel_preview": "zip_income",
+      "excel_screenshots": [
+        {
+          "file": "pq-income-merge.png",
+          "caption": "Merge the ZIP crosswalk with income by ZCTA. The Income column holds a nested matching table for each ZIP; several ZIPs can use the same ZCTA."
+        },
+        {
+          "file": "pq-income-expanded.png",
+          "caption": "Expand the income matches and select the lookup columns. Numeric income, margin of error, status and income group remain distinct fields; unavailable estimates remain visible."
+        }
+      ]
     }
   },
   "final-analysis.qmd": {
@@ -1120,8 +815,7 @@
         2,
         3
       ],
-      "python_after": "dogs_with_income",
-      "excel_preview": "dogs_with_income"
+      "python_after": "dogs_with_income"
     },
     "describe-dog-geographic-coverage": {
       "module": "final_analysis",
@@ -1157,8 +851,7 @@
         5,
         5
       ],
-      "python_after": "dog_income_coverage",
-      "excel_preview": "dog_income_coverage"
+      "python_after": "dog_income_coverage"
     },
     "preview-income-comparison-selection": {
       "module": "final_analysis",
@@ -1177,8 +870,7 @@
         6,
         7
       ],
-      "python_after": "income_comparison_selection",
-      "excel_preview": "income_comparison_selection"
+      "python_after": "income_comparison_selection"
     },
     "select-nyc-dogs-for-comparison": {
       "module": "final_analysis",
@@ -1212,8 +904,7 @@
         8,
         8
       ],
-      "python_after": "dogs_for_income_comparison",
-      "excel_preview": "dogs_for_income_comparison"
+      "python_after": "dogs_for_income_comparison"
     },
     "count-income-band-dogs": {
       "module": "final_analysis",
@@ -1231,8 +922,7 @@
         9,
         9
       ],
-      "python_after": "income_group_dog_counts",
-      "excel_preview": "income_group_dog_counts"
+      "python_after": "income_group_dog_counts"
     },
     "expand-dog-top100-decades": {
       "module": "final_analysis",
@@ -1286,8 +976,7 @@
         14,
         15
       ],
-      "python_after": "income_group_decade_shares",
-      "excel_preview": "income_group_decade_shares"
+      "python_after": "income_group_decade_shares"
     },
     "summarize-income-name-recognition": {
       "module": "final_analysis",
@@ -1306,8 +995,7 @@
         16,
         17
       ],
-      "python_after": "income_group_recognition_shares",
-      "excel_preview": "income_group_recognition_shares"
+      "python_after": "income_group_recognition_shares"
     },
     "select-dogs-with-average-name-year": {
       "module": "final_analysis",
@@ -1343,8 +1031,7 @@
         19,
         20
       ],
-      "python_after": "income_group_average_years",
-      "excel_preview": "income_group_average_years"
+      "python_after": "income_group_average_years"
     },
     "select-recognized-dogs-for-peak-comparisons": {
       "module": "final_analysis",
@@ -1383,8 +1070,7 @@
         25,
         30
       ],
-      "python_after": "income_peak_decade_shares",
-      "excel_preview": "income_peak_decade_shares"
+      "python_after": "income_peak_decade_shares"
     },
     "count-highest-ranked-decades-by-income": {
       "module": "final_analysis",
@@ -1404,8 +1090,7 @@
         31,
         36
       ],
-      "python_after": "income_highest_rank_decade_shares",
-      "excel_preview": "income_highest_rank_decade_shares"
+      "python_after": "income_highest_rank_decade_shares"
     },
     "summarize-tied-peak-decades": {
       "module": "final_analysis",
@@ -1425,8 +1110,7 @@
         37,
         42
       ],
-      "python_after": "income_decade_tie_summary",
-      "excel_preview": "income_decade_tie_summary"
+      "python_after": "income_decade_tie_summary"
     },
     "count-names-behind-1920s-peak": {
       "module": "final_analysis",
@@ -1444,8 +1128,7 @@
         43,
         44
       ],
-      "python_after": "names_behind_1920s_peak",
-      "excel_preview": "names_behind_1920s_peak"
+      "python_after": "names_behind_1920s_peak"
     },
     "summarize-name-year-by-zcta": {
       "module": "final_analysis",
@@ -1463,8 +1146,7 @@
         45,
         45
       ],
-      "python_after": "area_name_years",
-      "excel_preview": "area_name_years"
+      "python_after": "area_name_years"
     },
     "separate-numeric-and-capped-area-incomes": {
       "module": "final_analysis",
@@ -1483,8 +1165,7 @@
         46,
         47
       ],
-      "python_after": "areas_with_capped_income",
-      "excel_preview": "areas_with_capped_income"
+      "python_after": "areas_with_capped_income"
     },
     "fit-equal-dog-income-line": {
       "module": "final_analysis",
@@ -1521,8 +1202,7 @@
         59,
         59
       ],
-      "python_after": "income_line_values",
-      "excel_preview": "income_line_values"
+      "python_after": "income_line_values"
     }
   }
 }

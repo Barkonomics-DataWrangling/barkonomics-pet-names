@@ -29,95 +29,37 @@ SELECT *, row_number() OVER (
 CREATE OR REPLACE TABLE licenses_unique AS
 SELECT * EXCLUDE (copy_number) FROM licenses_numbered_copies WHERE copy_number = 1;
 
-CREATE OR REPLACE TABLE license_pairs_in_date_order AS
-SELECT a.name, a.sex, a.birth_year, a.breed,
-       a.source_row_id AS source_row_id_a, b.source_row_id AS source_row_id_b,
-       a.zipcode AS zipcode_a, b.zipcode AS zipcode_b,
-       a.license_issue_date AS license_issue_date_a, b.license_issue_date AS license_issue_date_b,
-       a.license_expiry_date AS license_expiry_date_a, b.license_expiry_date AS license_expiry_date_b
-FROM licenses_unique a JOIN licenses_unique b
-ON a.name IS NOT DISTINCT FROM b.name AND a.sex IS NOT DISTINCT FROM b.sex
-AND a.birth_year IS NOT DISTINCT FROM b.birth_year AND a.breed IS NOT DISTINCT FROM b.breed
-WHERE b.license_issue_date > a.license_issue_date;
+CREATE OR REPLACE TABLE consecutive_licenses AS
+SELECT *, lag(source_row_id) OVER sequence AS previous_source_row_id,
+       lag(zipcode) OVER sequence AS previous_zipcode,
+       lag(license_issue_date) OVER sequence AS previous_issue_date,
+       lag(license_expiry_date) OVER sequence AS previous_expiry_date
+FROM licenses_unique
+WINDOW sequence AS (PARTITION BY name, sex, birth_year, breed ORDER BY license_issue_date, source_row_id);
 CREATE OR REPLACE TABLE license_date_gaps AS
-SELECT *, epoch(license_issue_date_b - license_expiry_date_a) / 86400 AS days_from_expiry,
-          epoch(license_issue_date_b - license_issue_date_a) / 86400 AS days_between_issues
-FROM license_pairs_in_date_order;
-
-CREATE OR REPLACE TABLE possible_term_changes AS
-SELECT * FROM license_date_gaps
-WHERE zipcode_a = zipcode_b AND days_between_issues <= 14
-AND month(license_expiry_date_a) = month(license_expiry_date_b)
-AND day(license_expiry_date_a) = day(license_expiry_date_b)
-AND year(license_expiry_date_b) > year(license_expiry_date_a);
-CREATE OR REPLACE TABLE term_change_competition AS
-SELECT *, count(*) OVER (PARTITION BY source_row_id_a) AS possible_replacements,
-          count(*) OVER (PARTITION BY source_row_id_b) AS possible_originals
-FROM possible_term_changes;
-CREATE OR REPLACE TABLE accepted_term_changes AS
-SELECT * FROM term_change_competition WHERE possible_replacements = 1 AND possible_originals = 1;
-CREATE OR REPLACE TABLE license_pairs_after_term_changes AS
-SELECT * FROM license_date_gaps
-WHERE source_row_id_a NOT IN (SELECT source_row_id_a FROM accepted_term_changes)
-  AND source_row_id_b NOT IN (SELECT source_row_id_a FROM accepted_term_changes);
-
-CREATE OR REPLACE TABLE possible_same_zip_renewals AS
-SELECT *, 'renewal in same ZIP' AS link_reason FROM license_pairs_after_term_changes
-WHERE zipcode_a = zipcode_b AND license_expiry_date_b > license_expiry_date_a AND days_from_expiry BETWEEN -30 AND 30;
-CREATE OR REPLACE TABLE possible_expiry_corrections AS
-SELECT *, 'possible expiry correction' AS link_reason FROM license_pairs_after_term_changes
-WHERE zipcode_a = zipcode_b AND days_between_issues <= 5 AND license_expiry_date_b != license_expiry_date_a;
--- A pair qualifying as both renewal and correction keeps the renewal explanation.
-CREATE OR REPLACE TABLE same_zip_candidates AS
-SELECT * FROM possible_same_zip_renewals
-UNION ALL
-SELECT c.* FROM possible_expiry_corrections c
-WHERE NOT EXISTS (SELECT 1 FROM possible_same_zip_renewals r WHERE c.source_row_id_a=r.source_row_id_a AND c.source_row_id_b=r.source_row_id_b);
-CREATE OR REPLACE TABLE same_zip_competition AS
-SELECT *, count(*) OVER (PARTITION BY source_row_id_a) AS possible_successors,
-          count(*) OVER (PARTITION BY source_row_id_b) AS possible_predecessors FROM same_zip_candidates;
-CREATE OR REPLACE TABLE same_zip_links AS
-SELECT *, possible_successors=1 AND possible_predecessors=1 AS link_accepted FROM same_zip_competition;
-CREATE OR REPLACE TABLE accepted_same_zip_links AS
-SELECT * FROM same_zip_links WHERE link_accepted;
-
-CREATE OR REPLACE TABLE possible_cross_zip_renewals AS
-SELECT *, 'renewal across ZIPs' AS link_reason FROM license_pairs_after_term_changes
-WHERE zipcode_a != zipcode_b AND license_expiry_date_b > license_expiry_date_a AND days_from_expiry BETWEEN -7 AND 7;
-CREATE OR REPLACE TABLE cross_zip_priority_review AS
-SELECT *, source_row_id_a IN (SELECT source_row_id_a FROM accepted_same_zip_links)
-       OR source_row_id_b IN (SELECT source_row_id_b FROM accepted_same_zip_links) AS same_zip_connection_takes_priority
-FROM possible_cross_zip_renewals;
-CREATE OR REPLACE TABLE remaining_cross_zip_candidates AS
-SELECT * FROM cross_zip_priority_review WHERE NOT same_zip_connection_takes_priority;
-CREATE OR REPLACE TABLE cross_zip_competition AS
-SELECT *, count(*) OVER (PARTITION BY source_row_id_a) AS possible_successors,
-          count(*) OVER (PARTITION BY source_row_id_b) AS possible_predecessors FROM remaining_cross_zip_candidates;
-CREATE OR REPLACE TABLE cross_zip_links AS
-SELECT *, possible_successors=1 AND possible_predecessors=1 AS link_accepted FROM cross_zip_competition;
-CREATE OR REPLACE TABLE accepted_license_links AS
-SELECT source_row_id_a, source_row_id_b, link_reason, link_accepted, NULL::BOOLEAN AS same_zip_connection_takes_priority FROM same_zip_links WHERE link_accepted
-UNION ALL
-SELECT source_row_id_a, source_row_id_b, link_reason, link_accepted, same_zip_connection_takes_priority FROM cross_zip_links WHERE link_accepted;
-
-CREATE OR REPLACE TABLE group_assignments AS
-SELECT source_row_id_a AS group_source_row, source_row_id_b AS source_row_id FROM accepted_license_links
-UNION ALL
-SELECT source_row_id_b AS group_source_row, source_row_id_a AS source_row_id FROM accepted_term_changes;
--- A recursive query repeats a join: start at licenses with no incoming assignment,
--- then pass that root group number to every license that receives an assignment from it.
-CREATE OR REPLACE TABLE license_groups_table AS
-WITH RECURSIVE group_rounds AS (
-  SELECT source_row_id, source_row_id AS license_group FROM licenses_unique
-  WHERE source_row_id NOT IN (SELECT source_row_id FROM group_assignments)
-  UNION ALL
-  SELECT assignment.source_row_id, previous.license_group
-  FROM group_rounds previous JOIN group_assignments assignment
-  ON assignment.group_source_row = previous.source_row_id
-)
-SELECT * FROM group_rounds;
+SELECT *, epoch(license_issue_date - previous_issue_date) / 86400 AS days_between_issues,
+       epoch(license_issue_date - previous_expiry_date) / 86400 AS days_from_expiry,
+       CASE WHEN zipcode IS NULL OR previous_zipcode IS NULL THEN NULL
+            WHEN zipcode = previous_zipcode THEN 30 ELSE 7 END AS renewal_window_days
+FROM consecutive_licenses;
+CREATE OR REPLACE TABLE license_connections AS
+SELECT *, CASE
+ WHEN days_between_issues > 0 AND days_between_issues <= 14 AND zipcode = previous_zipcode
+      AND license_expiry_date != previous_expiry_date THEN 'Closely issued expiry change'
+ WHEN days_between_issues > 0 AND license_expiry_date > previous_expiry_date
+      AND abs(days_from_expiry) <= renewal_window_days THEN 'Renewal'
+ ELSE 'New estimated dog' END AS connection_reason
+FROM license_date_gaps;
+CREATE OR REPLACE TABLE group_starts AS
+SELECT *, CASE WHEN connection_reason = 'New estimated dog' THEN source_row_id END AS starting_group
+FROM license_connections;
 CREATE OR REPLACE TABLE licenses_grouped AS
-SELECT * FROM licenses_unique LEFT JOIN license_groups_table USING (source_row_id);
+SELECT * EXCLUDE (starting_group), last_value(starting_group IGNORE NULLS) OVER (
+ PARTITION BY name, sex, birth_year, breed ORDER BY license_issue_date, source_row_id
+ ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS license_group
+FROM group_starts;
+CREATE OR REPLACE TABLE license_groups_table AS
+SELECT source_row_id, license_group FROM licenses_grouped;
 CREATE OR REPLACE TABLE licenses_in_group_order AS
 SELECT *, row_number() OVER (PARTITION BY license_group ORDER BY license_issue_date, source_row_id) AS record_position
 FROM licenses_grouped;

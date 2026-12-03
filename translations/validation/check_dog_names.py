@@ -6,9 +6,7 @@ import pandas as pd
 
 output_directory = Path(sys.argv[1])
 python_tables = runpy.run_path("translations/python/dog_names.py")
-output_tables = ["dogs_prepared", "license_membership", "license_groups_table", "missing_by_zip",
-                 "accepted_term_changes", "same_zip_links", "cross_zip_links",
-                 "cross_zip_priority_review", "accepted_license_links"]
+output_tables = ["dogs_prepared", "license_membership", "license_groups_table", "missing_by_zip"]
 for table_name in output_tables:
     reference = pd.read_csv(output_directory / f"r_{table_name}.csv", keep_default_na=False,
                             dtype={"zipcode": "str"})

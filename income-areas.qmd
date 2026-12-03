@@ -4,11 +4,13 @@ The HRSA crosswalk assigns postal ZIP codes to Census ZIP Code Tabulation Areas 
 #### Load the packages
 ```{r}
 #| label: income-preparation-setup
+#| echo: false
 library(tidyverse)
 ```
 
 ```{r}
 #| label: income-translation-sql-setup
+#| echo: false
 #| include: false
 source("translations/sql/setup.R")
 ```
@@ -667,6 +669,10 @@ SELECT * FROM zip_income LIMIT 6;
 
 These applied steps in the `zip_income` query prepare the lookup from the saved workbook and Census JSON.
 
+![Merge the ZIP crosswalk with income by ZCTA. The Income column holds a nested matching table for each ZIP; several ZIPs can use the same ZCTA.](translations/excel/images/pq-income-merge.png)
+
+![Expand the income matches and select the lookup columns. Numeric income, margin of error, status and income group remain distinct fields; unavailable estimates remain visible.](translations/excel/images/pq-income-expanded.png)
+
 ```powerquery
     Joined = Table.NestedJoin(Areas, "zcta", Bands, "zcta", "Income", JoinKind.LeftOuter),
     Expanded = Table.ExpandTableColumn(Joined, "Income", {"income", "income_margin_of_error", "income_status", "income_group", "income_cv", "income_reliability"}),
@@ -776,6 +782,7 @@ These applied steps in the `zip_income` query prepare the lookup from the saved 
 Count postal ZIPs and distinct Census areas by the borough assigned by our rule. These counts do not claim that each area lies wholly within that borough.
 ```{r}
 #| label: summarize-prepared-boroughs
+#| echo: false
 zip_income |>
   filter(in_nyc) |>
   group_by(borough) |>
@@ -789,6 +796,7 @@ zip_income |>
 Count each Census area once, even when several ZIPs share it. This counts areas, not dogs.
 ```{r}
 #| label: summarize-income-availability
+#| echo: false
 zip_income |>
   filter(in_nyc) |>
   distinct(zcta, income_status) |>
@@ -799,6 +807,7 @@ zip_income |>
 Select the first ZIP in each status for display. This does not filter the prepared lookup. The supplied margin of error remains available where reported; capped or unavailable exact incomes remain missing in `income`.
 ```{r}
 #| label: show-income-mapping-examples
+#| echo: false
 zip_income |>
   filter(in_nyc) |>
   arrange(zipcode) |>

@@ -1,0 +1,38 @@
+a2bf944d453c103450df53fc2542ec7c712a8875dc0bcbc6a43dc77389c9269e  translations/excel/Barkonomics-translations.xlsx
+PASS native Excel: 97,065 prepared dogs; every output field matches R
+PASS native Excel: 100,105 source memberships; every group assignment matches R
+PASS native Excel count only: baby_names_yearly_prepared: 1,990,503
+PASS native Excel count only: baby_names_rank_by_decade_prepared: 328,552
+PASS native Excel count only: baby_names_top100_by_decade_prepared: 1,400
+PASS native Excel count only: all_distinct_baby_names: 99,538
+PASS native Excel count only: baby_names_peak_birth_count_decade: 103,069
+PASS native Excel count only: baby_names_best_rank_decade: 99,595
+PASS native Excel count only: baby_names_average_birth_year: 99,538
+PASS native Excel: 99,538 weighted average years match R within 1e-9 year
+Other baby row contents, income and analysis require separate verification.
+PASS native Excel full rows: all_distinct_baby_names: 99,538
+PASS native Excel full rows: baby_names_average_birth_year: 99,538
+PASS native Excel full rows: baby_names_best_rank_decade: 99,595
+PASS native Excel full rows: baby_names_peak_birth_count_decade: 103,069
+PASS native Excel full rows: baby_names_rank_by_decade_prepared: 328,552
+PASS native Excel full rows: baby_names_top100_by_decade_prepared: 1,400
+PASS native Excel full rows: baby_names_yearly_prepared: 1,990,503
+PASS native Excel: dogs_with_baby_name_measures: 97,065 rows
+PASS native Excel: zip_income: 41,061 rows
+PASS native Excel: dogs_with_income: 97,065 rows
+PASS native Excel: dogs_for_income_comparison: 96,584 rows
+PASS native Excel: dog_income_coverage: 8 rows
+PASS native Excel: income_comparison_selection: 5 rows
+PASS native Excel: income_group_dog_counts: 4 rows
+PASS native Excel: income_group_decade_shares: 56 rows
+PASS native Excel: income_group_recognition_shares: 4 rows
+PASS native Excel: income_group_average_years: 4 rows
+PASS native Excel: income_peak_decade_shares: 56 rows
+PASS native Excel: income_highest_rank_decade_shares: 56 rows
+PASS native Excel: income_decade_tie_summary: 8 rows
+PASS native Excel: names_behind_1920s_peak: 760 rows
+PASS native Excel: area_name_years: 180 rows
+PASS native Excel: areas_with_capped_income: 3 rows
+PASS native Excel: income_line_values: 177 rows
+PASS native Excel slope per $50,000: -2.755459125107
+PASS presentation worksheets: four income-band summaries and all 56 decade-by-income chart values match R.
